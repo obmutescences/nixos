@@ -23,13 +23,13 @@ layout {
 
     }
     shadow {
-		// on
-		off
+		on
+		// off
         draw-behind-window false
         softness 20
         spread 10
         offset x=0 y=5
-		color "#5994cf"
+		color "#d165d3"
     }
 
 	struts {
@@ -141,56 +141,53 @@ layout {
 		// 开启工作区下探缩放
 		on
 
-		// [新增] 驱动模式：
-		// - "sync"（兼容旧行为）：跟随工作区切换进度（现已支持触控板手势实时跟手 + 非对称曲线防过冲二次下沉）
+		// 驱动模式：
+		// - "sync"：跟随工作区切换进度（支持触控板手势实时跟手 + 非对称曲线防过冲二次下沉）
 		// - "velocity"（推荐）：速度耦合物理弹簧镜头，手势/单切/连续狂切统一丝滑，自动谷底巡航不抽搐
-		// - "impulse"：独立单段物理冲量弹簧，零折点
-		mode "sync"
+		mode "velocity"
 
 		// 最大下探缩放幅度（范围 0..1；例如 0.06 表示最深缩至 0.94，0.65 表示最深缩至 0.35）
 		strength 0.65
 
-		// 独立动画时长（ms）与缓动曲线（也可换用 spring，且现已支持 spring + duration-ms 共存）
-		duration-ms 240
-		// 可选：linear | ease-in-quad | ease-out-quad | ease-out-cubic | ease-in-out-cubic | ease-out-expo | ease-out-back | cubic-bezier x1 y1 x2 y2
+		// 动画时长（ms）与缓动曲线（sync 与 velocity 模式均生效；也可换用 spring，并支持 spring + duration-ms 共存）
+		duration-ms 250
+		// 可选（仅 sync 两段缓动生效）：linear | ease-in-quad | ease-out-quad | ease-out-cubic | ease-in-out-cubic | ease-out-expo | ease-out-back | cubic-bezier x1 y1 x2 y2
 		curve "ease-out-cubic"
-		// spring damping-ratio=0.65 stiffness=480 epsilon=0.0001
+		// spring damping-ratio=0.6 stiffness=200 epsilon=0.0001
 
-		// [新增] 一次跨越多工作区时自动加大景深的系数（范围 0..2；0 关闭，推荐 0.2..0.35）
+		// 一次跨越多工作区时自动加大景深的系数（范围 0..2；0 关闭，推荐 0.2..0.35）
 		distance-boost 0.2
-		// [新增] 连续快速切换工作区时保持在谷底滑行，避免反复从 1.0 重启抽搐（默认 true）
+		// 连续快速切换工作区时保持在谷底滑行，避免反复从 1.0 重启抽搐（默认 true）
 		cruise-hold true
-		// [新增] sync 模式下钟形曲线的谷底峰值位置（范围 0.05..0.95；0.5 = 经典对称 sin，0.35 = 匹配 Spring 速度峰值）
+		// sync 模式下钟形曲线的谷底峰值位置（范围 0.05..0.95；0.5 = 经典对称 sin，0.35 = 匹配 Spring 速度峰值）
 		peak-position 0.5
 
-		// [新增] 视觉润色（静止回到 1.0 时自动归零，零常驻性能开销）
+		// 视觉润色（静止回到 1.0 时自动归零，零常驻性能开销）
 		// 缩放下探时工作区动态长出的圆角半径（逻辑像素，范围 0..128）
-		corner-radius 120.0
+		corner-radius 0.0
 		// 缩放时显示的工作区浮空阴影透明度（范围 0..1；复用 overview.workspace-shadow 样式）
 		shadow-opacity 1
 		// 缩放露出底层背景时的轻微压暗力度（范围 0..1）
 		backdrop-dim 0.3
 		// 希区柯克反向景深视差：工作区向内缩时，底层壁纸轻微放大（范围 0.5..1.5；1.0 关闭，推荐 1.03..1.06）
-		backdrop-parallax 1.3
+		backdrop-parallax 1.5
 	}
 
-	// [从 config.kdl 迁移并升级] 工作区切换 3D 空间动效（双引擎：轻量 2.5D + 真 3D 透视着色器）
+	// [从 config.kdl 迁移并升级] 工作区切换真 3D 透视空间动效（仅切换瞬间按需离屏，静止 0 FPS / 0 FBO）
 	workspace-switch-3d {
 		// 开启 3D 工作区切换
 		on
 
-		// [新增] 3D 切换风格：
-		// - Engine A（零 FBO 轻量模式）：
-		//   "depth"（经典缩放压扁）| "parallax"（铰链防撕裂 + 壁纸/平铺/悬浮三层视差 + 远景压暗）
-		// - Engine B（真 3D 透视着色器，仅切换瞬间按需离屏，静止 0 FPS / 0 FBO）：
-		//   "carousel"（垂直 3D 滚筒轮盘，推荐）| "cube"（无缝 90° 垂直 3D 立方体）| "cards"（VisionOS 层叠景深卡片）| "tilt-slide"（速度耦合陀螺仪滑轨）| "fold"（对称折页翻书）
-		style "tilt-slide"
+		// 真 3D 切换风格：
+		// - "cube"：无缝 90° 垂直 3D 立方体
+		// - "tilt-slide"：速度耦合陀螺仪竖向滑轨
+		// - "fold"：水平中缝对称折页翻书
+		// - "fan"（新增）：3D 弧形扇面摆轮（沿大半径弧线配合 Z 轴滚转 + 立体俯仰旋入摆正，结尾回弹极带感）
+		// - "swivel"（新增）：Y 轴水平侧转 3D 旋转舞台（绕竖轴内凹弧面侧转切入切出）
+		style "fan"
 
-		// 远处工作区基础缩放比例（范围 0..1；1.0 不缩放，越小退得越远）
+		// 远处工作区基础缩放比例（范围 0..1；1.0 不缩放，越小退得越远；tilt-slide/fan/swivel 生效）
 		depth 0.1
-
-		// （Engine A）远处工作区额外垂直压扁系数（范围 0..1；1.0 不压扁）
-		squash 0.1
 
 		// 达到最大效果所需距离，单位为屏高（范围 0..10000；1.0 表示距中心 1 屏高即达满效果）
 		radius 1.0
@@ -198,33 +195,27 @@ layout {
 		// 过渡曲线指数（范围 0..10000；1.0 线性，越大越集中在屏幕边缘）
 		curve-power 1.0
 
-		// [新增]（Engine A）缩放锚点："hinge"（上工作区锚底边、下工作区锚顶边，彻底消除中间撕裂黑洞）| "center"（旧中心锚点）
-		pivot "hinge"
-		// [新增]（Engine A）壁纸 / 平铺窗 / 悬浮窗三层深度视差强度（范围 0..1；0 关闭，推荐 0.15..0.25）
-		parallax 0.15
-		// [新增] 切换时自动压缩两工作区之间的空白间隙（范围 0..1；0 保持原 10% 屏高间隙，推荐 0.4..0.7）
+		// 切换时自动压缩两工作区之间的空白间隙（范围 0..1；0 保持原间隙，推荐 0.4..0.7）
 		gap-compression 0.45
 
-		// [新增]（Engine B 真 3D 参数）最大 X 轴 3D 倾斜角（度，范围 0..85；carousel/cards/tilt-slide/fold 生效，推荐 24..40）
+		// 真 3D 参数：最大旋转倾角（度，范围 0..85；tilt-slide/fold/fan/swivel 生效，推荐 24..40）
 		angle 40.0
-		// [新增]（Engine B 真 3D 参数）虚拟相机视野角 FOV（度，范围 15..110；越大近大远小透视越强烈，推荐 42..55）
+		// 虚拟相机视野角 FOV（度，范围 15..110；越大近大远小透视越强烈，推荐 42..55）
 		fov 80.0
-		// [新增]（仅 style "cube"）立方体朝向："outside"（外壁翻转）| "inside"（内壁环绕）
+		// （仅 style "cube"）立方体朝向："outside"（外壁翻转）| "inside"（内壁环绕）
 		cube-side "outside"
-		// [新增]（仅 style "tilt-slide"）切换瞬时速度映射到 3D 倾角的灵敏度（范围 0..5，默认 1.0）
+		// （仅 style "tilt-slide"）切换瞬时速度映射到 3D 倾角的灵敏度（范围 0..5，默认 1.0）
 		velocity-tilt 0.8
 
-		// [新增] 空间光影与细节润色（Engine A / B 通用）
+		// 空间光影与细节润色
 		// 退远/侧倾工作区的景深压暗力度（范围 0..1，推荐 0.25..0.40）
 		dim 1.0
 		// 远景工作区的透明度衰减（范围 0..1；0 保持完全不透明）
 		fade 0.3
-		// （Engine B）3D 翻转瞬间掠过工作区表面的斜向玻璃高光强度（范围 0..1，推荐 0.10..0.18）
+		// 3D 翻转瞬间掠过工作区表面的斜向玻璃高光强度（范围 0..1，推荐 0.10..0.18）
 		sheen 0.5
-		// （Engine B）切换过程中的动态工作区圆角（逻辑像素，范围 0..128；落位自动无缝归零）
-		corner-radius 120.0
-		// （Engine A）切换态工作区投影透明度（范围 0..1）
-		shadow-opacity 0.5
+		// 切换过程中的动态工作区圆角（逻辑像素，范围 0..128；落位自动无缝归零）
+		corner-radius 0.0
 		// 跨工作区移动/拖拽中的窗口是否保持前景 1.0 比例不被压扁（默认 true）
 		exempt-moving-windows true
 		// 到顶/到底触发橡皮筋边界回弹时，是否联动轻微 3D 反折阻尼倾斜（默认 true）
@@ -242,21 +233,21 @@ layout {
 
 window-rule {
     match is-active=false
-    opacity 0.75
+    opacity 0.8
 	shadow {
 			on
 			softness 0
 			spread 0
 			offset x=0 y=0
 			draw-behind-window false
-			inactive-color "hsla(210, 75%, 45%, 0.3)"
+			inactive-color "hsla(299, 76%, 45%, 0.3)"
 	}
 }
 
 window-rule {
     // Replace the old border-color tint with a two-color glass gradient.
     // The window opacity above/below still applies; tint adds its own panel color.
-    draw-border-with-background false
+    draw-border-with-background true
 
     background-effect {
         // [新增] 逐规则覆盖全局 blur { passes; offset }（XRay 与 Non-XRay 均已支持！）
@@ -266,20 +257,20 @@ window-rule {
         // blur-passes 2
         // blur-offset 4.0
 
-        // tint {
-        //     from "hsla(140, 50%, 58%, 0)"
-        //     to "hsla(1, 92%, 58%, 0)"
-        //     angle 1
-        //     mode "linear" // linear | radial
-        //     // opacity 0.4
-        //     opacity 0.0
-        //     linear-size 0.1    // solid start color along 20% of the axis
-        //     linear-depth 0.8   // start color alpha multiplier (0..1)
-        //     radial-size 0.4    // solid center color out to 35% of the radius
-        //     radial-depth 0.9   // center color alpha multiplier (0..1)
-        //     // [新增] 在感知均匀的 Oklab 色彩空间插值渐变，避免 sRGB 中间段发灰 (默认 true)
-        //     oklab true
-        // }
+        tint {
+            to "hsla(238, 69%, 66%, 0.9)"
+            from "hsla(299, 56%, 61%, 0.9)"
+            angle 80
+            mode "linear" // linear | radial
+            // opacity 0.4
+            opacity 0.9
+            linear-size 0.5    // solid start color along 20% of the axis
+            linear-depth 1.0   // start color alpha multiplier (0..1)
+            radial-size 0.8    // solid center color out to 35% of the radius
+            radial-depth 0.9   // center color alpha multiplier (0..1)
+            // [新增] 在感知均匀的 Oklab 色彩空间插值渐变，避免 sRGB 中间段发灰 (默认 true)
+            oklab true
+        }
 
         liquid-glass {
             // [新增] 一键玻璃材质预设：liquid | frosted | crystal | acrylic | obsidian
@@ -320,7 +311,7 @@ window-rule {
             rim-strength 0.5
             edge-lighting 3.0
             inner-shadow 0.2
-            sheen-color "#5994cf"
+            sheen-color "#d165d3"
             sheen-strength 0.0
         }
     }
@@ -349,9 +340,9 @@ window-picker {
         letters "ASDFXCREWQ"
         font "Comic Code"
         size 15
-        text-color "#5994cf"
-        background-color "hsla(210, 75%, 10%, 0.3)"
-        border-color "#5994cf"
+        text-color "#d165d3"
+        background-color "hsla(299, 76%, 10%, 0.3)"
+        border-color "#d165d3"
         padding-x 14
         padding-y 7
         gap 12
@@ -410,9 +401,9 @@ window-picker {
             title-size 13.5
             app-id-size 16
             workspace-size 10
-            title-color "#5994cf"
-            app-id-color "#5ec994"
-            workspace-color "#5ec994d0"
+            title-color "#d165d3"
+            app-id-color "#6d70e4"
+            workspace-color "#6d70e4d0"
             padding-x 5
             padding-y 10
             height 58
@@ -434,8 +425,8 @@ window-picker {
     }
 
     selection {
-        focused-color "#5ec994"
-        hover-color "#5ec994"
+        focused-color "#6d70e4"
+        hover-color "#6d70e4"
         glow true         // false 关闭光晕
         // [新增] 静止时是否持续呼吸脉冲（false = 动效收敛后 0 FPS 零功耗静默；true = 持续呼吸）
         glow-pulse true
@@ -443,5 +434,5 @@ window-picker {
 }
 
 overview {
-	backdrop-color "hsla(210, 75%, 10%, 0.3)"
+	backdrop-color "hsla(299, 76%, 10%, 0.3)"
 }

@@ -123,8 +123,9 @@ animations {
     }
 
 	workspace-switch {
-        spring damping-ratio=0.70 stiffness=650 epsilon=0.0001
-    }
+	       spring damping-ratio=0.55 stiffness=900 epsilon=0.0001
+	}
+
     config-notification-open-close {
         spring damping-ratio=0.65 stiffness=923 epsilon=0.001
     }
@@ -132,9 +133,9 @@ animations {
         duration-ms 200
         curve "ease-out-quad"
     }
-    overview-open-close {
-        spring damping-ratio=0.65 stiffness=600 epsilon=0.0001
-    }
+    // overview-open-close {
+    //     spring damping-ratio=0.65 stiffness=600 epsilon=0.0001
+    // }
 }
 
 overview {
@@ -183,7 +184,7 @@ xwayland-satellite {
 
 blur {
 	passes 2
-	offset 2
+	offset 3
 	noise 0.0
 	// ignore-alpha 0.1
 	saturation 1.0
@@ -312,12 +313,12 @@ layer-rule {
 
 
 window-rule {
-  opacity 0.75
+  opacity 0.8
   background-effect {
    xray true
    blur true
    noise 0.0
-   saturation 1.5
+   saturation 3.0
    // liquid-glass {
    //  refraction-strength 20
    //  power-factor 10      // 适当调低 → 曲率过渡更宽更柔（范围 1~10）
@@ -893,3 +894,8 @@ include "mix.kdl"
 
 include "noctalia.kdl"
 include "./animations_config/ribbons.kdl"
+
+layer-rule {
+    match namespace="^wallpaper-overview$"
+    place-within-backdrop true
+}

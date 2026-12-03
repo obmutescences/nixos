@@ -309,7 +309,7 @@ def build_omp_vars(palette: dict, colors: dict[str, str]) -> dict[str, str]:
     primary = colors["color4"]
     secondary = colors["color5"]
     error = colors["color1"]
-    tertiary = role(palette, "tertiary", "secondary") or secondary
+    tertiary = role(palette, "secondary", "secondary") or secondary
     faint = colors["color7"]
     outline = colors["inactive_border_color"]
     surface_variant = role(palette, "surface_variant", "surfaceVariant") or mix(
@@ -497,19 +497,22 @@ def _version_key(path: Path) -> tuple[int, ...]:
 
 @lru_cache(maxsize=1)
 def _template_roots() -> tuple[Path, ...]:
-    """Every assets/templates tree shipped on this machine, newest last.
+    """Every assets/templates tree shipped on this machine, newest first.
 
-    Pleamar replaced the noctalia shell package, which no longer exists in
-    the store, so the installed-package glob finds nothing.  The noctalia
-    flake input's source checkout still carries the same templates, and the
-    pleamar-shell package would be used if it ever ships them again.
+    The vendored copy next to this script is the GC-proof fallback: the
+    noctalia package is gone and its flake-input source in the store can be
+    collected at any time, which silently skipped every builtin target.
+    Store copies win while they exist so upstream template updates apply.
     """
+    roots: list[Path] = []
+    vendored = Path(__file__).resolve().with_name("pleamar_templates")
+    if (vendored / "builtin.toml").is_file():
+        roots.append(vendored)
     patterns = (
         "*-pleamar-shell-*/share/pleamar-shell/assets/templates",
         "*-noctalia-*/share/noctalia/assets/templates",
         "*-source/assets/templates",
     )
-    roots: list[Path] = []
     for pattern in patterns:
         roots.extend(
             root
@@ -879,7 +882,7 @@ def _hsla(value: str, lightness: int, alpha: float) -> str:
     return f"hsla({h * 360:.0f}, {min(1.0, s + 0.2) * 100:.0f}%, {lightness}%, {alpha})"
 
 
-def _hsla_exact(value: str, alpha: float = 0.0) -> str:
+def _hsla_exact(value: str, alpha: float = 0.9) -> str:
     """Same colour as hsla(), so niri can composite a per-colour alpha."""
     h, lightness, s = colorsys.rgb_to_hls(*rgb(value))
     return f"hsla({h * 360:.0f}, {s * 100:.0f}%, {lightness * 100:.0f}%, {alpha:g})"
@@ -1181,13 +1184,52 @@ def kdl_rewrite(
     return "".join(out)
 
 
+# workspace-switch-3d 的 3D 风格轮换顺序，与 mix.kdl 里的注释一致。
+WORKSPACE_SWITCH_3D_STYLES = ("cube", "tilt-slide", "fold", "fan", "swivel")
+
+
+def cycle_workspace_switch_3d_style(text: str) -> tuple[str, str, str]:
+    """把 mix.kdl 里 workspace-switch-3d 的 style 轮到下一个。
+
+    返回 (改写后的文本, 原风格, 新风格)；找不到该属性时原样返回。
+    """
+    stack: list[str] = []
+    lines = text.splitlines(keepends=True)
+    for index, line in enumerate(lines):
+        stripped = line.strip()
+        if not stripped or stripped.startswith("//"):
+            continue
+        opened = re.match(r"^([A-Za-z0-9_-]+)\s*\{", stripped)
+        if opened:
+            stack.append(opened.group(1))
+        match = re.match(r'^(\s*)style\s+"([^"]*)"', line)
+        if match and _kdl_stack_matches(stack, ("workspace-switch-3d",)):
+            current = match.group(2)
+            styles = WORKSPACE_SWITCH_3D_STYLES
+            following = (
+                styles[(styles.index(current) + 1) % len(styles)]
+                if current in styles
+                else styles[0]
+            )
+            lines[index] = re.sub(
+                r'(^\s*style\s+")[^"]*(")', rf"\g<1>{following}\g<2>", line, count=1
+            )
+            return "".join(lines), current, following
+        closes = stripped.count("}")
+        if closes:
+            for _ in range(closes - (1 if opened else 0)):
+                if stack:
+                    stack.pop()
+    return text, "", ""
+
+
 NIRI_MIX_RULES = [
     # Glass tint: the four effect colours are written as hsla() so the tint
     # and rim can carry their own alpha instead of relying on raw hex.
-    (("background-effect", "tint"), "from", "secondary_hsla"),
-    (("background-effect", "tint"), "to", "primary_hsla"),
+    (("background-effect", "tint"), "from", "primary_hsla"),
+    (("background-effect", "tint"), "to", "secondary_hsla"),
     (("background-effect", "liquid-glass"), "rim-color", "primary_hsla"),
-    (("background-effect", "liquid-glass"), "sheen-color", "secondary_hsla"),
+    (("background-effect", "liquid-glass"), "sheen-color", "active"),
     (("layout", "shadow"), "color", "active"),
     (("window-rule", "shadow"), "inactive-color", "hsla"),
     (("window-picker", "label"), "text-color", "active"),
@@ -1258,6 +1300,10 @@ def sync_niri(colors: dict[str, str], reload: bool = True) -> bool:
             log(f"cannot read {path}: {exc}")
             continue
         rendered = kdl_rewrite(text, rules, values)
+        if path == NIRI_MIX:
+            rendered, previous, style = cycle_workspace_switch_3d_style(rendered)
+            if style:
+                log(f"niri: workspace-switch-3d style {previous} -> {style}")
         if write_if_changed(path, rendered):
             changed = True
     log(f"niri: {'updated' if changed else 'unchanged'} (primary={primary})")
