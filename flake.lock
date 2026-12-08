@@ -651,16 +651,16 @@
         ]
       },
       "locked": {
-        "lastModified": 1795753320,
-        "narHash": "sha256-ypRe9SSc63ETquZRRY7Cqy3lYE15fScRRA8oS6U4Ao8=",
+        "lastModified": 1796677550,
+        "narHash": "sha256-os3FTdNW78/APbhXqzZaUydb1NPiApl8FVURPhV0Xk8=",
         "owner": "k4ditano",
         "repo": "pleamar",
-        "rev": "da34ff578342412d9468084d6629a1f9a1b3069a",
+        "rev": "9bebf83e7a45fac485fca884f7c53388c6de686c",
         "type": "github"
       },
       "original": {
         "owner": "k4ditano",
-        "ref": "exp2",
+        "ref": "main",
         "repo": "pleamar",
         "type": "github"
       }
@@ -674,16 +674,15 @@
         "skwdWall": "skwdWall"
       },
       "locked": {
-        "lastModified": 1796609940,
-        "narHash": "sha256-CVhkvjjLDjpcdHqSnmNtE4RIAm3zDIEa9txfjVU2xLc=",
+        "lastModified": 1796709847,
+        "narHash": "sha256-F6eP2URLMA7D6I/4j0TJd3wddB5sw5qVVZEt6fxn1JM=",
         "owner": "obmutescences",
         "repo": "pleamar-shell",
-        "rev": "ab28e9ac766800172a0e795c638ebf2feb2fd379",
+        "rev": "b5621870908943b3912b862903effc3d99334648",
         "type": "github"
       },
       "original": {
         "owner": "obmutescences",
-        "ref": "feat/pleamar-0.8-exp",
         "repo": "pleamar-shell",
         "type": "github"
       }

@@ -614,14 +614,12 @@ binds {
 		// spawn "inir" "overview" "toggle"
     }
     Mod+ALT+Right repeat=false {
-        // spawn "next-wallpaper"
-		// spawn "dms" "ipc" "call" "wallpaper" "next"
-		spawn "noctalia" "msg" "wallpaper-next"
+		// spawn "noctalia" "msg" "wallpaper-next"
+		spawn "pleamar-ipc" "wallpaper" "next"
     }
     Mod+ALT+Left repeat=false {
-        // spawn "prev-wallpaper"
-		// spawn "dms" "ipc" "call" "wallpaper" "prev"
-		spawn "noctalia" "msg" "wallpaper-previous"
+		// spawn "noctalia" "msg" "wallpaper-previous"
+		spawn "pleamar-ipc" "wallpaper" "prev"
     }
     Mod+P repeat=false {
         // spawn "flameshot" "gui" "-r" "|" "wl-copy" "-t" "image/png"

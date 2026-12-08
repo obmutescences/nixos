@@ -142,7 +142,7 @@
 
 	# pleamar-shell — 0.8-exp branch
 	pleamar-shell = {
-		url = "github:obmutescences/pleamar-shell?ref=feat/pleamar-0.8-exp";
+		url = "github:obmutescences/pleamar-shell";
 		inputs.nixpkgs.follows = "nixpkgs";
 	};
 
