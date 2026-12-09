@@ -152,16 +152,9 @@ in {
 	# noctalia shell
 	# inputs.noctalia.packages.${pkgs.stdenv.hostPlatform.system}.default
 
-	# remote control (wrap with xdotool lib so libxdo.so.4 is dlopen-able for X11 input)
-	(pkgs.symlinkJoin {
-	  name = "rustdesk";
-	  paths = [ pkgs.rustdesk ];
-	  buildInputs = [ pkgs.makeWrapper ];
-	  postBuild = ''
-	    wrapProgram $out/bin/rustdesk \
-	      --prefix LD_LIBRARY_PATH : "${pkgs.xdotool}/lib"
-	  '';
-	})
+	# remote control — 1.5.5 本地源码构建（drm/drm-wake），定义见 home/system/rustdesk/
+	# 包内已自带 xdotool 的 LD_LIBRARY_PATH 包装和 DRM 依赖，见 home/system/rustdesk/default.nix
+	pkgs.rustdesk-drm
 
 	# app launch
 	# 上游 0.7.5 的 packaging/nix/package.nix 漏了 sqlite：rusqlite 0.40 的
