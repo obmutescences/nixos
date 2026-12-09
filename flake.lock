@@ -674,11 +674,11 @@
         "skwdWall": "skwdWall"
       },
       "locked": {
-        "lastModified": 1796780739,
-        "narHash": "sha256-C0OgSYo89joHe6xXHP0Mhs+T8hc/dbImd80nJyqkt7k=",
+        "lastModified": 1796783825,
+        "narHash": "sha256-9NL7OJ14VZotYCALPYBKhwS9FZbiounT5TnNHkIMHtk=",
         "owner": "obmutescences",
         "repo": "pleamar-shell",
-        "rev": "b150325f2ac5018273f20a84e84fc3420df1cae0",
+        "rev": "6052df2807558b6407909c444ebd995ff8236e88",
         "type": "github"
       },
       "original": {
