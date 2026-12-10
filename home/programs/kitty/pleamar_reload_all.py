@@ -12,8 +12,9 @@ value of its own `color12` (bright primary) so terminal text follows the
 accent instead of the palette's on-surface ink.
 
 Run manually:
-    pleamar_reload_all.py              # refresh Kitty, omp, fcitx5, Look, niri, templates
+    pleamar_reload_all.py              # Kitty, omp, fcitx5, Look, niri (colours + animation), templates
     pleamar_reload_all.py --kitty      # one target only
+    pleamar_reload_all.py --anim       # rotate the niri window animation only
     pleamar_reload_all.py --templates  # btop, fastfetch, Telegram, GTK, KDE, Qt
     pleamar_reload_all.py --btop       # one template only (also --fastfetch/--gtk/--kde/--qt)
     pleamar_reload_all.py --all        # explicit all targets
@@ -43,6 +44,8 @@ LOOK_CONFIG = Path.home() / ".look/config"
 FCITX_THEME_DIR = Path.home() / ".local/share/fcitx5/themes/noctalia"
 NIRI_MIX = Path.home() / ".config/niri/mix.kdl"
 NIRI_NOCTALIA = Path.home() / ".config/niri/noctalia.kdl"
+NIRI_CONFIG = Path.home() / ".config/niri/config.kdl"
+NIRI_ANIMATION_INDEX = Path.home() / ".config/niri/current_animation_index"
 TELEGRAM_TEMPLATE = (
     Path.home()
     / ".local/state/noctalia/community-templates/telegram/telegram.tdesktop-theme"
@@ -1271,6 +1274,71 @@ def reload_niri() -> None:
         log("niri config reloaded")
 
 
+# 与 iris_reload_all.py 相同的轮换顺序。
+NIRI_ANIMATIONS = (
+    'include "./animations_config/ribbons.kdl"',
+    'include "./animations_config/glass.kdl"',
+    'include "./animations_config/blackhole.kdl"',
+    'include "./animations_config/pixel-drift.kdl"',
+    'include "./animations_config/burn-ashes.kdl"',
+    'include "./animations_config/roll-drop.kdl"',
+    'include "./animations_config/glitch.kdl"',
+    'include "./animations_config/throw.kdl"',
+    'include "./animations_config/withstar.kdl"',
+    'include "./animations_config/fold-window.kdl"',
+    'include "./animations_config/dither-glitch.kdl"',
+    'include "./animations_config/incinerate.kdl"',
+    'include "./animations_config/card_flip.kdl"',
+    'include "./animations_config/crt_tv.kdl"',
+    'include "./animations_config/elastic_gel.kdl"',
+    'include "./animations_config/laser_scan.kdl"',
+    'include "./animations_config/origami_blinds.kdl"',
+    'include "./animations_config/page_curl.kdl"',
+    'include "./animations_config/prism_portal.kdl"',
+    'include "./animations_config/split_doors.kdl"',
+)
+
+
+def cycle_niri_animation() -> bool:
+    """把 config.kdl 里的 animations_config include 轮到下一个。
+
+    与 iris_reload_all.py 的 NiriAnimationSwitcher 一致: 索引存在
+    current_animation_index, 删掉旧的 include 行后在末尾追加新的。
+    """
+    if not NIRI_CONFIG.exists():
+        log(f"{NIRI_CONFIG} not found; skipping niri animation rotation")
+        return False
+
+    index = 0
+    if NIRI_ANIMATION_INDEX.exists():
+        try:
+            index = int(NIRI_ANIMATION_INDEX.read_text(encoding="utf-8").strip())
+        except (OSError, ValueError):
+            index = 0
+        index += 1
+        if index >= len(NIRI_ANIMATIONS):
+            index = 0
+
+    try:
+        kept = [
+            line
+            for line in NIRI_CONFIG.read_text(encoding="utf-8").splitlines(
+                keepends=True
+            )
+            if "animations_config" not in line
+        ]
+    except OSError as exc:
+        log(f"cannot read {NIRI_CONFIG}: {exc}")
+        return False
+    if kept and not kept[-1].endswith("\n"):
+        kept[-1] += "\n"
+    kept.append(NIRI_ANIMATIONS[index] + "\n")
+    NIRI_CONFIG.write_text("".join(kept), encoding="utf-8")
+    NIRI_ANIMATION_INDEX.write_text(f"{index}\n", encoding="utf-8")
+    log(f"niri animation: index={index} -> {NIRI_ANIMATIONS[index]}")
+    return True
+
+
 def sync_niri(colors: dict[str, str], reload: bool = True) -> bool:
     if not NIRI_MIX.exists() or not NIRI_NOCTALIA.exists():
         log("niri mix.kdl or noctalia.kdl not found; skipping")
@@ -1417,6 +1485,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--niri", action="store_true", help="refresh niri window colours"
     )
+    parser.add_argument(
+        "--anim", action="store_true", help="rotate the niri window animation"
+    )
     parser.add_argument("--palette", type=Path, default=PALETTE)
     parser.add_argument("--theme", type=Path, default=THEME)
     parser.add_argument("--omp-theme", type=Path, default=OMP_THEME)
@@ -1465,6 +1536,7 @@ def main(argv: list[str] | None = None) -> int:
             args.kde,
             args.qt,
             args.niri,
+            args.anim,
         )
     )
     all_actions = args.all or not requested
@@ -1473,6 +1545,7 @@ def main(argv: list[str] | None = None) -> int:
     do_fcitx = args.fcitx5 or all_actions
     do_look = args.look or all_actions
     do_niri = args.niri or all_actions
+    do_anim = args.anim or all_actions
 
     template_names: set[str] = set()
     if args.templates or all_actions:
@@ -1521,8 +1594,13 @@ def main(argv: list[str] | None = None) -> int:
         sync_look(colors, reload=not args.no_reload)
     if template_names:
         sync_templates(palette, colors, template_names, reload=not args.no_reload)
+    if do_anim:
+        cycle_niri_animation()
     if do_niri:
-        sync_niri(colors, reload=not args.no_reload)
+        sync_niri(colors, reload=False)
+    if (do_anim or do_niri) and not args.no_reload:
+        # 动画 include 和颜色改完后统一 reload 一次。
+        reload_niri()
     return 0
 
 

@@ -1,0 +1,41 @@
+# hyperpower "wow mode" confetti for kitty.
+# needs `cursor_trail 1` (and ideally `cursor_trail_start_threshold 0`) in kitty.conf.
+
+textures a persist
+
+# stage 0: record cursor moves into a ring buffer (persist -> a).
+# every cursor move restarts the 1s timer, which outlives the ~0.94s particles.
+# increase animation_stop if fps, fade or threshold overrides extend that life.
+# the state is the first 51 pixels of the bottom row, so only a small strip in
+# the bottom-left corner is rendered. the strip must be at least 51x1 pixels,
+# which holds for windows at least 204 pixels wide and 50 pixels tall.
+startgroup
+    animation_start cursor-trail-move
+    animation_stop 1000
+    animation_step 16
+    viewport_pos 0 0
+    viewport_size 0.25 0.02
+    var int STAGE = 0
+    shaders wow-confetti
+    output_texture a
+endgroup
+
+# stage 1: keep the ring buffer and cache event masks for screen tiles.
+# masks use spare texels in the existing strip; small windows skip the cache.
+startgroup
+    attach
+    animation_step 16
+    viewport_pos 0 0
+    viewport_size 0.25 0.02
+    var int STAGE = 1
+    shaders wow-confetti
+    output_texture persist
+endgroup
+
+# stage 2: draw the particles over the terminal
+startgroup
+    attach
+    animation_step 16
+    var int STAGE = 2
+    shaders wow-confetti
+endgroup

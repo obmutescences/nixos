@@ -1,130 +1,200 @@
-
 animations {
-  // Wayfire-ish Burnline (not full-screen)
-  // - 只在燃烧前沿附近画火（flameBand），窗口其它区域不额外上色
-  // - 开窗：从上到下推进；关窗：从下到上推进
-  // - 火舌更丰富：分段火柱 + 多频噪声 + 细节抖动，但避免“大波浪”
-  window-open {
-    duration-ms 250
-    curve "ease-out-quad"
-    custom-shader "
+    window-open {
+        duration-ms 260
+        curve "linear"
+        custom-shader r"
             float gh(float n) {
-                return fract(sin(n) * 43758.5453);
+                float p = fract(n * 0.1031);
+                p *= p + 33.33;
+                p *= p + p;
+                return fract(p);
+            }
+
+            vec4 sample_geo_aa(vec2 geo_uv, vec2 edge_aa) {
+                float mx = smoothstep(-edge_aa.x, 0.0, geo_uv.x) * (1.0 - smoothstep(1.0, 1.0 + edge_aa.x, geo_uv.x));
+                float my = smoothstep(-edge_aa.y, 0.0, geo_uv.y) * (1.0 - smoothstep(1.0, 1.0 + edge_aa.y, geo_uv.y));
+                float b = mx * my;
+                if (b <= 0.0001) {
+                    return vec4(0.0);
+                }
+                vec2 clamped = clamp(geo_uv, vec2(0.0), vec2(1.0));
+                vec3 tc = niri_geo_to_tex * vec3(clamped, 1.0);
+                return texture2D(niri_tex, tc.st) * b;
             }
 
             vec4 open_color(vec3 coords_geo, vec3 size_geo) {
+                if (coords_geo.x < -0.25 || coords_geo.x > 1.25 ||
+                    coords_geo.y < -0.10 || coords_geo.y > 1.10) {
+                    return vec4(0.0);
+                }
+
                 float p = niri_clamped_progress;
                 vec2 uv = coords_geo.xy;
+                vec2 size = max(size_geo.xy, vec2(1.0));
 
-                float intensity = (1.0 - p) * (1.0 - p);
+                // 阶段 1：信号同步光束纵向迅速展开 + 轻微横向拉伸回弹
+                float unfold_t = smoothstep(0.0, 0.36, p);
+                float inv_u = 1.0 - unfold_t;
+                float ease_u = 1.0 - inv_u * inv_u * inv_u;
+                float scale_y = mix(0.06, 1.0, ease_u);
+                float scale_x = mix(1.12, 1.0, ease_u);
 
-                float tick = floor(p * 60.0) + niri_random_seed * 1000.0;
-                float r1 = gh(tick * 1.13);
-                float r2 = gh(tick * 2.37);
-                float r3 = gh(tick * 3.71);
-                float r4 = gh(tick * 4.19);
-                float r5 = gh(tick * 5.53);
-                float r6 = gh(tick * 6.91);
+                // 故障强度包络：前中段保持强烈清晰，末段丝滑锁定归零
+                float env = 1.0 - smoothstep(0.18, 0.96, p);
+                float env_sq = env * env;
 
-                vec2 off_r = vec2(r1 - 0.5, r2 - 0.5) * intensity * 0.12;
-                vec2 off_g = vec2(r3 - 0.5, r4 - 0.5) * intensity * 0.12;
-                vec2 off_b = vec2(r5 - 0.5, r6 - 0.5) * intensity * 0.12;
+                vec2 base_uv = vec2(
+                    (uv.x - 0.5) / scale_x + 0.5,
+                    (uv.y - 0.5) / scale_y + 0.5
+                );
 
-                float slice = floor(uv.y * 20.0);
-                float slice_offset = (gh(slice + tick) - 0.5) * intensity * 0.08;
+                // 稳定线性节拍 + 双尺度横向条带撕裂
+                float tick = floor(p * 30.0) + niri_random_seed * 97.0;
+                float c_slice = floor(uv.y * 12.0);
+                float f_slice = floor(uv.y * 54.0);
 
-                vec2 uv_r = uv + off_r + vec2(slice_offset * 0.7, 0.0);
-                vec2 uv_g = uv + off_g + vec2(slice_offset * -0.5, 0.0);
-                vec2 uv_b = uv + off_b + vec2(slice_offset * 0.3, 0.0);
+                float c_active = step(0.45, gh(c_slice * 7.13 + tick));
+                float c_shift = (gh(c_slice * 2.91 + tick * 1.37) - 0.5) * 0.24 * c_active * env;
+                float f_shift = (gh(f_slice * 4.31 + tick * 1.83) - 0.5) * 0.075 * env;
+                float y_jit = (gh(c_slice * 5.17 + tick * 2.11) - 0.5) * 0.018 * env_sq;
 
-                vec3 tc_r = niri_geo_to_tex * vec3(uv_r, 1.0);
-                vec3 tc_g = niri_geo_to_tex * vec3(uv_g, 1.0);
-                vec3 tc_b = niri_geo_to_tex * vec3(uv_b, 1.0);
+                vec2 tear_uv = base_uv + vec2(c_shift + f_shift, y_jit);
 
-                vec4 color;
-                color.r = texture2D(niri_tex, tc_r.st).r;
-                color.g = texture2D(niri_tex, tc_g.st).g;
-                color.b = texture2D(niri_tex, tc_b.st).b;
-                color.a = max(max(
-                    texture2D(niri_tex, tc_r.st).a,
-                    texture2D(niri_tex, tc_g.st).a),
-                    texture2D(niri_tex, tc_b.st).a);
+                // 鲜明的横向 RGB 通道分离（按条带强弱错落，归位时无缝重合）
+                float rgb_sep = (0.018 + 0.048 * gh(c_slice * 3.73 + tick)) * env;
+                vec2 edge_aa = max((1.5 / size) * smoothstep(0.0, 0.05, env), vec2(0.0001));
 
-                float big_glitch = step(0.85, gh(tick * 0.77));
-                vec2 shift = vec2((gh(tick * 1.5) - 0.5) * 0.06 * big_glitch * intensity, 0.0);
-                vec3 tc_shift = niri_geo_to_tex * vec3(uv + shift, 1.0);
-                vec4 shifted = texture2D(niri_tex, tc_shift.st);
-                color = mix(color, shifted, big_glitch * intensity * 0.4);
+                vec4 sr = sample_geo_aa(tear_uv + vec2(rgb_sep, 0.0), edge_aa);
+                vec4 sg = sample_geo_aa(tear_uv, edge_aa);
+                vec4 sb = sample_geo_aa(tear_uv - vec2(rgb_sep, 0.0), edge_aa);
+                vec4 color = vec4(sr.r, sg.g, sb.b, max(max(sr.a, sg.a), sb.a));
 
-                float scanline = 1.0 - sin(uv.y * size_geo.y * 3.14159) * 0.06 * intensity;
+                // 赛博青/品红信号故障高亮条纹（预乘安全）
+                float bar_hit = step(0.76, gh(c_slice * 11.3 + tick * 1.71)) * c_active * env;
+                vec3 cyber_col = gh(c_slice * 5.91 + tick) > 0.5
+                    ? vec3(0.05, 0.95, 1.0)
+                    : vec3(1.0, 0.14, 0.65);
+                color.rgb = mix(color.rgb, cyber_col * color.a, bar_hit * 0.48);
+
+                // 4px 周期清晰 CRT 扫描线（无摩尔纹，归位自动消隐）
+                float scanline = 1.0 - (sin(uv.y * size.y * 0.5 * 3.1415926) * 0.5 + 0.5) * 0.14 * env;
                 color.rgb *= scanline;
 
-                float alpha = smoothstep(0.0, 0.15, p);
-                return color * alpha;
+                float alpha = smoothstep(0.0, 0.06, p);
+                color *= alpha;
+
+                // 开机瞬间横向青白同步光束闪现，自然融入展开动作
+                float beam_env = smoothstep(0.0, 0.05, p) * (1.0 - smoothstep(0.08, 0.34, p));
+                if (beam_env > 0.001) {
+                    float by = abs(uv.y - 0.5) / max(scale_y * 0.45, 0.014);
+                    float bx = 1.0 - smoothstep(0.44, 0.54, abs(uv.x - 0.5));
+                    float beam = exp(-by * by * 3.5) * bx * beam_env;
+                    color.rgb += vec3(0.60, 0.95, 1.0) * beam * 0.85;
+                    color.a = min(1.0, color.a + beam * 0.65);
+                }
+
+                return color;
+            }
+        "
+    }
+
+    window-close {
+        duration-ms 240
+        curve "linear"
+        custom-shader r"
+            float gh(float n) {
+                float p = fract(n * 0.1031);
+                p *= p + 33.33;
+                p *= p + p;
+                return fract(p);
             }
 
-    "
-  }
-
-  window-close {
-    duration-ms 210
-    curve "ease-out-quad"
-    custom-shader "
-            float gh(float n) {
-                return fract(sin(n) * 43758.5453);
+            vec4 sample_geo_aa(vec2 geo_uv, vec2 edge_aa) {
+                float mx = smoothstep(-edge_aa.x, 0.0, geo_uv.x) * (1.0 - smoothstep(1.0, 1.0 + edge_aa.x, geo_uv.x));
+                float my = smoothstep(-edge_aa.y, 0.0, geo_uv.y) * (1.0 - smoothstep(1.0, 1.0 + edge_aa.y, geo_uv.y));
+                float b = mx * my;
+                if (b <= 0.0001) {
+                    return vec4(0.0);
+                }
+                vec2 clamped = clamp(geo_uv, vec2(0.0), vec2(1.0));
+                vec3 tc = niri_geo_to_tex * vec3(clamped, 1.0);
+                return texture2D(niri_tex, tc.st) * b;
             }
 
             vec4 close_color(vec3 coords_geo, vec3 size_geo) {
+                if (coords_geo.x < -0.25 || coords_geo.x > 1.25 ||
+                    coords_geo.y < -0.10 || coords_geo.y > 1.10) {
+                    return vec4(0.0);
+                }
+
                 float p = niri_clamped_progress;
                 vec2 uv = coords_geo.xy;
+                vec2 size = max(size_geo.xy, vec2(1.0));
 
-                float intensity = p * p;
+                // 从 p=0 平滑拉起强烈故障感
+                float env = smoothstep(0.0, 0.65, p);
 
-                float tick = floor(p * 60.0) + niri_random_seed * 1000.0;
-                float r1 = gh(tick * 1.13);
-                float r2 = gh(tick * 2.37);
-                float r3 = gh(tick * 3.71);
-                float r4 = gh(tick * 4.19);
-                float r5 = gh(tick * 5.53);
-                float r6 = gh(tick * 6.91);
+                // 后半段信号失锁：纵向压缩为故障横线、横向微微拉长
+                float col_t = smoothstep(0.42, 0.96, p);
+                float col_ease = col_t * col_t;
+                float scale_y = mix(1.0, 0.025, col_ease);
+                float scale_x = mix(1.0, 1.15, col_ease);
 
-                vec2 off_r = vec2(r1 - 0.5, r2 - 0.5) * intensity * 0.15;
-                vec2 off_g = vec2(r3 - 0.5, r4 - 0.5) * intensity * 0.15;
-                vec2 off_b = vec2(r5 - 0.5, r6 - 0.5) * intensity * 0.15;
+                vec2 base_uv = vec2(
+                    (uv.x - 0.5) / scale_x + 0.5,
+                    (uv.y - 0.5) / scale_y + 0.5
+                );
 
-                float slice = floor(uv.y * 20.0);
-                float slice_offset = (gh(slice + tick) - 0.5) * intensity * 0.12;
+                float tick = floor(p * 30.0) + niri_random_seed * 97.0;
+                float c_slice = floor(uv.y * 12.0);
+                float f_slice = floor(uv.y * 54.0);
 
-                vec2 uv_r = uv + off_r + vec2(slice_offset * 0.7, 0.0);
-                vec2 uv_g = uv + off_g + vec2(slice_offset * -0.5, 0.0);
-                vec2 uv_b = uv + off_b + vec2(slice_offset * 0.3, 0.0);
+                float c_active = step(0.40 - 0.15 * env, gh(c_slice * 7.13 + tick));
+                float c_shift = (gh(c_slice * 2.91 + tick * 1.37) - 0.5) * 0.28 * c_active * env;
+                float f_shift = (gh(f_slice * 4.31 + tick * 1.83) - 0.5) * 0.09 * env;
+                float y_jit = (gh(c_slice * 5.17 + tick * 2.11) - 0.5) * 0.022 * env * env;
 
-                vec3 tc_r = niri_geo_to_tex * vec3(uv_r, 1.0);
-                vec3 tc_g = niri_geo_to_tex * vec3(uv_g, 1.0);
-                vec3 tc_b = niri_geo_to_tex * vec3(uv_b, 1.0);
+                vec2 tear_uv = base_uv + vec2(c_shift + f_shift, y_jit);
 
-                vec4 color;
-                color.r = texture2D(niri_tex, tc_r.st).r;
-                color.g = texture2D(niri_tex, tc_g.st).g;
-                color.b = texture2D(niri_tex, tc_b.st).b;
-                color.a = max(max(
-                    texture2D(niri_tex, tc_r.st).a,
-                    texture2D(niri_tex, tc_g.st).a),
-                    texture2D(niri_tex, tc_b.st).a);
+                // 强横向 RGB 色散拉裂
+                float rgb_sep = (0.020 + 0.058 * gh(c_slice * 3.73 + tick)) * env;
+                vec2 edge_aa = max((1.5 / size) * smoothstep(0.0, 0.05, p), vec2(0.0001));
 
-                float big_glitch = step(0.8 - p * 0.3, gh(tick * 0.77));
-                vec2 shift = vec2((gh(tick * 1.5) - 0.5) * 0.08 * big_glitch * intensity, 0.0);
-                vec3 tc_shift = niri_geo_to_tex * vec3(uv + shift, 1.0);
-                vec4 shifted = texture2D(niri_tex, tc_shift.st);
-                color = mix(color, shifted, big_glitch * intensity * 0.5);
+                vec4 sr = sample_geo_aa(tear_uv + vec2(rgb_sep, 0.0), edge_aa);
+                vec4 sg = sample_geo_aa(tear_uv, edge_aa);
+                vec4 sb = sample_geo_aa(tear_uv - vec2(rgb_sep, 0.0), edge_aa);
+                vec4 color = vec4(sr.r, sg.g, sb.b, max(max(sr.a, sg.a), sb.a));
 
-                float scanline = 1.0 - sin(uv.y * size_geo.y * 3.14159) * 0.08 * intensity;
+                // 赛博青/品红故障闪条
+                float bar_hit = step(0.72, gh(c_slice * 11.3 + tick * 1.71)) * c_active * env;
+                vec3 cyber_col = gh(c_slice * 5.91 + tick) > 0.5
+                    ? vec3(0.05, 0.95, 1.0)
+                    : vec3(1.0, 0.14, 0.65);
+                color.rgb = mix(color.rgb, cyber_col * color.a, bar_hit * 0.52);
+
+                float scanline = 1.0 - (sin(uv.y * size.y * 0.5 * 3.1415926) * 0.5 + 0.5) * 0.16 * env;
                 color.rgb *= scanline;
 
-                float alpha = smoothstep(1.0, 0.6, p);
-                return color * alpha;
-            }
-    "
-  }
+                // 中后段随机横向信号条带柔和丢帧掉线
+                float drop_thresh = smoothstep(0.32, 0.90, p) * 0.78;
+                float band_val = gh(c_slice * 13.7 + floor(p * 18.0) + niri_random_seed * 41.0);
+                float band_keep = smoothstep(drop_thresh - 0.08, drop_thresh + 0.08, band_val);
+                float tail = 1.0 - smoothstep(0.76, 1.0, p);
 
+                color *= band_keep * tail;
+
+                // 关机坍缩时的青白故障光束收尾，与开窗完美呼应
+                float beam_env = smoothstep(0.50, 0.80, p) * (1.0 - smoothstep(0.84, 1.0, p));
+                if (beam_env > 0.001) {
+                    float by = abs(uv.y - 0.5) / max(scale_y * 0.55, 0.012);
+                    float bx = 1.0 - smoothstep(0.44, 0.54, abs(uv.x - 0.5));
+                    float beam = exp(-by * by * 3.2) * bx * beam_env;
+                    color.rgb += vec3(0.65, 0.95, 1.0) * beam * 0.95;
+                    color.a = min(1.0, color.a + beam * 0.75);
+                }
+
+                return color;
+            }
+        "
+    }
 }

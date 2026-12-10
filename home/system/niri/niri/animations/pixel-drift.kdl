@@ -1,120 +1,127 @@
 animations {
     window-open {
-        duration-ms 180
+        duration-ms 200
         curve "ease-out-cubic"
-        custom-shader "
-        float hash21(vec2 p){
-            vec3 p3 = fract(vec3(p.xyx)*.1031);
+        custom-shader r"
+        float hash21(vec2 p) {
+            vec3 p3 = fract(vec3(p.xyx) * 0.1031);
             p3 += dot(p3, p3.yzx + 33.33);
-            return fract((p3.x+p3.y)*p3.z);
+            return fract((p3.x + p3.y) * p3.z);
         }
 
-        vec4 open_color(vec3 coords_geo, vec3 size_geo){
+        vec4 open_color(vec3 coords_geo, vec3 size_geo) {
             float t = niri_clamped_progress;
+            float inv = 1.0 - t;
             vec2 uv = coords_geo.xy;
-            
-            float blocks = 150.0;
-            vec2 id = floor(uv * blocks);
-            float h1 = hash21(id + niri_random_seed);
-            float h2 = hash21(id + niri_random_seed*2.0);
-            
-            // 3D碎片效果
-            float depth = h1 * 1.5; // 每个块的深度
-            
-            // 从远处飞入
-            float scale = 0.3 + t * 0.7;
+            vec2 aspect = vec2(size_geo.x / max(size_geo.y, 1.0), 1.0);
+
+            // 按宽高比保持正方形颗粒
+            float blocks = 140.0;
+            vec2 id = floor(uv * aspect * blocks);
+            float h1 = hash21(id + niri_random_seed * 17.3);
+            float h2 = hash21(id + niri_random_seed * 31.7 + 5.1);
+
+            float depth = h1 * 1.5;
+
+            // 保持原 3D 颗粒汇聚缩放风格
+            float scale = 0.35 + t * 0.65;
             vec2 center = vec2(0.5, 0.5);
-            vec2 dir = uv - center;
-            
-            // 透视变换
-            float perspective = 1.0 / (1.0 + depth * (1.0 - t) * 2.0);
-            vec2 sample_uv = center + dir * scale * perspective;
-            
-            // 添加旋转
-            float angle = (h2 - 0.5) * 3.14159 * (1.0 - t) * 0.5;
+            vec2 dir = (uv - center) * aspect;
+
+            float perspective = 1.0 / (1.0 + depth * inv * 1.8);
+            vec2 scaled = dir * scale * perspective;
+
+            // 在等比空间旋转，消除非正方形窗口剪切
+            float angle = (h2 - 0.5) * 3.1415926 * inv * 0.5;
             float cos_a = cos(angle);
             float sin_a = sin(angle);
             vec2 rotated = vec2(
-                (sample_uv.x - center.x) * cos_a - (sample_uv.y - center.y) * sin_a,
-                (sample_uv.x - center.x) * sin_a + (sample_uv.y - center.y) * cos_a
+                scaled.x * cos_a - scaled.y * sin_a,
+                scaled.x * sin_a + scaled.y * cos_a
             );
-            sample_uv = center + rotated;
-            
-            if(sample_uv.x<0.0||sample_uv.x>1.0||sample_uv.y<0.0||sample_uv.y>1.0){
+            vec2 sample_uv = center + rotated / aspect;
+
+            float aa_active = smoothstep(0.0, 0.05, inv);
+            vec2 edge_aa = max((1.5 / max(size_geo.xy, vec2(1.0))) * aa_active, vec2(0.0001));
+            float mask_x = smoothstep(-edge_aa.x, 0.0, sample_uv.x) * (1.0 - smoothstep(1.0, 1.0 + edge_aa.x, sample_uv.x));
+            float mask_y = smoothstep(-edge_aa.y, 0.0, sample_uv.y) * (1.0 - smoothstep(1.0, 1.0 + edge_aa.y, sample_uv.y));
+            float bounds = mask_x * mask_y;
+            if (bounds <= 0.0001) {
                 return vec4(0.0);
             }
-            
-            vec3 coords_tex = niri_geo_to_tex * vec3(sample_uv, 1.0);
+
+            vec2 clamped_uv = clamp(sample_uv, vec2(0.0), vec2(1.0));
+            vec3 coords_tex = niri_geo_to_tex * vec3(clamped_uv, 1.0);
             vec4 col = texture2D(niri_tex, coords_tex.xy);
-            
-            // 按深度顺序淡入
-            float delay = depth * 0.3;
-            float a = smoothstep(delay, delay + 0.3, t);
-            col.a *= a;
-            
-            // 添加深度阴影
-            float shadow = 1.0 - depth * 0.3 * (1.0 - t);
+
+            // 按深度顺序平滑淡入 + 深度微阴影（修复预乘 Alpha）
+            float delay = depth * 0.28;
+            float a = smoothstep(delay, delay + 0.28, t);
+            float shadow = 1.0 - depth * 0.28 * inv;
             col.rgb *= shadow;
-            
-            return col;
+
+            return col * (a * bounds);
         }
         "
     }
 
     window-close {
-        duration-ms 120
-        curve "ease-out-quad"
-        custom-shader "
-        float hash21(vec2 p){
-            vec3 p3 = fract(vec3(p.xyx)*.1031);
+        duration-ms 170
+        curve "linear"
+        custom-shader r"
+        float hash21(vec2 p) {
+            vec3 p3 = fract(vec3(p.xyx) * 0.1031);
             p3 += dot(p3, p3.yzx + 33.33);
-            return fract((p3.x+p3.y)*p3.z);
+            return fract((p3.x + p3.y) * p3.z);
         }
 
-        vec4 close_color(vec3 coords_geo, vec3 size_geo){
+        vec4 close_color(vec3 coords_geo, vec3 size_geo) {
             float t = niri_clamped_progress;
+            float t_exp = 1.0 - (1.0 - t) * (1.0 - t);
+            float t_grav = t * t;
             vec2 uv = coords_geo.xy;
-            
-            float blocks = 150.0;
-            vec2 id = floor(uv * blocks);
-            float h1 = hash21(id + niri_random_seed);
-            float h2 = hash21(id + niri_random_seed*2.0);
-            
-            // 3D碎片飞散
+            vec2 aspect = vec2(size_geo.x / max(size_geo.y, 1.0), 1.0);
+
+            float blocks = 140.0;
+            vec2 id = floor(uv * aspect * blocks);
+            float h1 = hash21(id + niri_random_seed * 17.3);
+            float h2 = hash21(id + niri_random_seed * 31.7 + 5.1);
+
+            // 3D 颗粒深度飞散
             float depth = h1 * 1.5;
-            
-            // 透视放大
-            float perspective = 1.0 + depth * t * 3.0;
+            float perspective = 1.0 + depth * t_exp * 2.4;
             vec2 center = vec2(0.5, 0.5);
-            vec2 dir = uv - center;
-            
-            vec2 sample_uv = center + dir * perspective;
-            
-            // 随机飞散方向
-            float angle = (h2 - 0.5) * 3.14159 * t * 2.0;
-            float distance = t * 0.8;
+            vec2 dir = (uv - center) * aspect;
+            vec2 sample_uv = center + (dir * perspective) / aspect;
+
+            // 每颗粒固定 360° 随机方向飞散（消除首段集体左抽）
+            float angle = h2 * 6.2831853;
+            float dist_fly = t_exp * (0.45 + depth * 0.22);
             vec2 fly_dir = vec2(cos(angle), sin(angle));
-            sample_uv += fly_dir * distance;
-            
-            // 下落效果
-            sample_uv.y += t * t * 0.4;
-            
-            if(sample_uv.x<0.0||sample_uv.x>1.0||sample_uv.y<0.0||sample_uv.y>1.0){
+            sample_uv += (fly_dir * dist_fly) / aspect;
+
+            // 真实重力向下坠落
+            sample_uv.y -= t_grav * 0.35;
+
+            float aa_active = smoothstep(0.0, 0.05, t);
+            vec2 edge_aa = max((1.5 / max(size_geo.xy, vec2(1.0))) * aa_active, vec2(0.0001));
+            float mask_x = smoothstep(-edge_aa.x, 0.0, sample_uv.x) * (1.0 - smoothstep(1.0, 1.0 + edge_aa.x, sample_uv.x));
+            float mask_y = smoothstep(-edge_aa.y, 0.0, sample_uv.y) * (1.0 - smoothstep(1.0, 1.0 + edge_aa.y, sample_uv.y));
+            float bounds = mask_x * mask_y;
+            if (bounds <= 0.0001) {
                 return vec4(0.0);
             }
-            
-            vec3 coords_tex = niri_geo_to_tex * vec3(sample_uv, 1.0);
+
+            vec2 clamped_uv = clamp(sample_uv, vec2(0.0), vec2(1.0));
+            vec3 coords_tex = niri_geo_to_tex * vec3(clamped_uv, 1.0);
             vec4 col = texture2D(niri_tex, coords_tex.xy);
-            
-            // 渐隐效果
-            float fade = 1.0 - smoothstep(0.4 + depth*0.3, 1.0, t);
-            col.a *= fade;
-            
-            // 添加运动模糊
-            float motion_blur = 1.0 - length(fly_dir) * t * 0.5;
-            col.rgb *= motion_blur;
-            
-            return col;
+
+            // 按深度错落渐隐 + 速度感压暗（修复预乘 Alpha）
+            float fade = 1.0 - smoothstep(0.35 + depth * 0.25, 1.0, t);
+            float motion_dim = 1.0 - (0.25 + depth * 0.14) * t;
+            col.rgb *= motion_dim;
+
+            return col * (fade * bounds);
         }
         "
     }

@@ -1,81 +1,100 @@
 animations {
     window-open {
-        duration-ms 250
-        curve "ease-out-expo"
-        custom-shader "
+        duration-ms 240
+        curve "ease-out-cubic"
+        custom-shader r"
         vec4 open_color(vec3 coords_geo, vec3 size_geo) {
             float progress = niri_clamped_progress;
+            float inv = 1.0 - progress;
             vec2 uv = coords_geo.xy;
             vec2 center = vec2(0.5, 0.5);
-            
-            vec2 delta = uv - center;
+            vec2 aspect = vec2(size_geo.x / max(size_geo.y, 1.0), 1.0);
+
+            vec2 delta = (uv - center) * aspect;
             float dist = length(delta);
-            float angle = atan(delta.y, delta.x);
-            
-            float inv_progress = 1.0 - progress;
-            
-            // 旋转：距离中心越近旋转越多
-            float rotation = inv_progress * 6.28318 * 2.0 * (1.0 - dist * 0.8);
-            
-            // 缩放从0到1
-            float scale = progress * progress;
-            
+            float angle = dist > 0.0001 ? atan(delta.y, delta.x) : 0.0;
+
+            // 旋转：距离中心越近旋转越多，指数衰减避免外围反转
+            float swirl = exp(-dist * 1.4);
+            float rotation = inv * inv * 6.2831853 * 1.8 * swirl;
+
+            // 缩放从极小平滑展开到 1.0
+            float scale = mix(0.02, 1.0, progress);
+
             float new_angle = angle + rotation;
-            float new_dist = dist / max(scale, 0.001);
-            
-            vec2 sample_uv = center + vec2(cos(new_angle), sin(new_angle)) * new_dist;
-            
-            if (sample_uv.x < 0.0 || sample_uv.x > 1.0 || sample_uv.y < 0.0 || sample_uv.y > 1.0) {
+            float new_dist = dist / scale;
+
+            vec2 sample_uv = center + (vec2(cos(new_angle), sin(new_angle)) * new_dist) / aspect;
+
+            // 1.5px 外扩抗锯齿羽化，静止帧 (inv=0) 完全还原无模糊
+            float aa_active = smoothstep(0.0, 0.05, inv);
+            vec2 edge_aa = max(min((1.5 / max(size_geo.xy, vec2(1.0))) / max(scale, 0.15), vec2(0.05)) * aa_active, vec2(0.0001));
+            float mask_x = smoothstep(-edge_aa.x, 0.0, sample_uv.x) * (1.0 - smoothstep(1.0, 1.0 + edge_aa.x, sample_uv.x));
+            float mask_y = smoothstep(-edge_aa.y, 0.0, sample_uv.y) * (1.0 - smoothstep(1.0, 1.0 + edge_aa.y, sample_uv.y));
+            float bounds = mask_x * mask_y;
+            if (bounds <= 0.0001) {
                 return vec4(0.0);
             }
-            
-            vec3 coords_tex = niri_geo_to_tex * vec3(sample_uv, 1.0);
+
+            vec2 clamped_uv = clamp(sample_uv, vec2(0.0), vec2(1.0));
+            vec3 coords_tex = niri_geo_to_tex * vec3(clamped_uv, 1.0);
             vec4 color = texture2D(niri_tex, coords_tex.xy);
-            
-            // 中心发光效果
-            float glow = (1.0 - dist * 2.0) * inv_progress * 0.3;
-            color.rgb += vec3(0.4, 0.6, 1.0) * max(glow, 0.0);
-            
-            return color * smoothstep(0.0, 0.25, progress);
+
+            // 中心蓝色发光（遵循预乘 Alpha，不污染圆角外透明区域）
+            float glow = exp(-dist * 4.5) * inv * 0.35;
+            color.rgb += vec3(0.4, 0.6, 1.0) * glow * color.a;
+
+            float fade = smoothstep(0.0, 0.22, progress);
+            return color * (bounds * fade);
         }
         "
     }
 
     window-close {
-        duration-ms 200
-        curve "ease-out-cubic"
-        custom-shader "
+        duration-ms 220
+        curve "linear"
+        custom-shader r"
         vec4 close_color(vec3 coords_geo, vec3 size_geo) {
             float progress = niri_clamped_progress;
+            float ease = progress * progress;
             vec2 uv = coords_geo.xy;
             vec2 center = vec2(0.5, 0.5);
-            
-            vec2 delta = uv - center;
+            vec2 aspect = vec2(size_geo.x / max(size_geo.y, 1.0), 1.0);
+
+            vec2 delta = (uv - center) * aspect;
             float dist = length(delta);
-            float angle = atan(delta.y, delta.x);
-            
-            // 旋转吸入
-            float rotation = progress * 6.28318 * 3.0 * (1.0 - dist * 0.5);
-            
-            // 缩放到0
-            float scale = 0.5 - progress * progress;
-            
+            float angle = dist > 0.0001 ? atan(delta.y, delta.x) : 0.0;
+
+            // 加速旋转吸入
+            float swirl = exp(-dist * 1.1);
+            float rotation = ease * 6.2831853 * 2.5 * swirl;
+
+            // 从 1.0 平滑加速缩放到 0（消除首帧 50% 跳变与后段空跑）
+            float scale = max(1.0 - ease, 0.001);
+
             float new_angle = angle - rotation;
-            float new_dist = dist / max(scale, 0.001);
-            
-            vec2 sample_uv = center + vec2(cos(new_angle), sin(new_angle)) * new_dist;
-            
-            if (sample_uv.x < 0.0 || sample_uv.x > 1.0 || sample_uv.y < 0.0 || sample_uv.y > 1.0) {
+            float new_dist = dist / scale;
+
+            vec2 sample_uv = center + (vec2(cos(new_angle), sin(new_angle)) * new_dist) / aspect;
+
+            float aa_active = smoothstep(0.0, 0.05, progress);
+            vec2 edge_aa = max(min((1.5 / max(size_geo.xy, vec2(1.0))) / max(scale, 0.15), vec2(0.05)) * aa_active, vec2(0.0001));
+            float mask_x = smoothstep(-edge_aa.x, 0.0, sample_uv.x) * (1.0 - smoothstep(1.0, 1.0 + edge_aa.x, sample_uv.x));
+            float mask_y = smoothstep(-edge_aa.y, 0.0, sample_uv.y) * (1.0 - smoothstep(1.0, 1.0 + edge_aa.y, sample_uv.y));
+            float bounds = mask_x * mask_y;
+            if (bounds <= 0.0001) {
                 return vec4(0.0);
             }
-            
-            vec3 coords_tex = niri_geo_to_tex * vec3(sample_uv, 1.0);
+
+            vec2 clamped_uv = clamp(sample_uv, vec2(0.0), vec2(1.0));
+            vec3 coords_tex = niri_geo_to_tex * vec3(clamped_uv, 1.0);
             vec4 color = texture2D(niri_tex, coords_tex.xy);
-            
-            // 拉伸变暗效果
-            color.rgb *= (1.0 - progress * 0.5);
-            
-            return color * (1.0 - smoothstep(0.7, 1.0, progress));
+
+            // 吸入变暗效果
+            color.rgb *= (1.0 - ease * 0.55);
+
+            float fade = 1.0 - smoothstep(0.68, 1.0, progress);
+            return color * (bounds * fade);
         }
         "
     }

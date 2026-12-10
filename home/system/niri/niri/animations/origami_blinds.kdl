@@ -1,0 +1,159 @@
+// AI Preset 3: 3D Perspective Venetian Blinds Flip
+// 3D 百叶窗级联翻转：8 层独立叶片绕各自中轴 3D 透视翻转 + 立体高光阴影，开窗自上而下翻开、关窗自下而上合拢
+
+animations {
+    window-open {
+        duration-ms 260
+        curve "linear"
+        custom-shader r"
+            vec4 open_color(vec3 coords_geo, vec3 size_geo) {
+                if (coords_geo.y < 0.0 || coords_geo.y > 1.0 ||
+                    coords_geo.x < -0.15 || coords_geo.x > 1.15) {
+                    return vec4(0.0);
+                }
+
+                float p = niri_clamped_progress;
+                vec2 size = max(size_geo.xy, vec2(1.0));
+                float num_slats = 8.0;
+
+                float slat_id = floor(clamp(coords_geo.y, 0.0, 0.9999) * num_slats);
+                float slat_h = size.y / num_slats;
+                float slat_center_y = (slat_id + 0.5) / num_slats;
+
+                // 自上而下级联错落翻转，每片独立 ease-out-cubic 丝滑归位
+                float delay = (slat_id / (num_slats - 1.0)) * 0.42;
+                float sp = clamp((p - delay) / 0.58, 0.0, 1.0);
+                if (sp <= 0.0001) {
+                    return vec4(0.0);
+                }
+                float inv_sp = 1.0 - sp;
+                float ease = 1.0 - inv_sp * inv_sp * inv_sp;
+
+                float theta = (1.0 - ease) * 1.48;
+                float ct = cos(theta);
+                float st = sin(theta);
+
+                // 翻转时轻微内收留出清晰百叶缝隙，放平时 100% 严丝合缝
+                float gap_scale = mix(1.0, 0.92, st);
+
+                float x_scr = (coords_geo.x - 0.5) * size.x;
+                float y_scr = (coords_geo.y - slat_center_y) * size.y;
+
+                // 单叶片精确 3D 透视逆映射
+                float D = max(size.y * 1.35, slat_h * 7.5);
+                float denom = D * ct - y_scr * st;
+                if (denom <= 0.001) {
+                    return vec4(0.0);
+                }
+
+                float y_src = (y_scr * D) / (denom * gap_scale);
+                float x_src = (x_scr * D * ct) / (denom * gap_scale);
+
+                float ly = y_src / slat_h + 0.5;
+                float sample_x = x_src / size.x + 0.5;
+
+                float aa_active = smoothstep(0.0, 0.04, st);
+                float aa_x = max((1.5 / size.x) * aa_active, 0.0001);
+                float aa_y = max((1.5 / max(slat_h, 1.0)) * aa_active, 0.0001);
+
+                float mx = smoothstep(-aa_x, 0.0, sample_x) * (1.0 - smoothstep(1.0, 1.0 + aa_x, sample_x));
+                float my = smoothstep(-aa_y, 0.0, ly) * (1.0 - smoothstep(1.0, 1.0 + aa_y, ly));
+                float bounds = mx * my;
+                if (bounds <= 0.0001) {
+                    return vec4(0.0);
+                }
+
+                vec2 sample_uv = vec2(
+                    clamp(sample_x, 0.0, 1.0),
+                    (slat_id + clamp(ly, 0.0, 1.0)) / num_slats
+                );
+                vec3 tc = niri_geo_to_tex * vec3(sample_uv, 1.0);
+                vec4 color = texture2D(niri_tex, tc.st);
+
+                // 立体光照：侧翻变暗 + 翻面扫过一缕柔和金属光泽（预乘安全）
+                float shade = 0.54 + 0.46 * ct;
+                float dspec = (ly - 0.35) * 3.5;
+                float spec = exp(-dspec * dspec) * st * ct * 0.28;
+                color.rgb = color.rgb * shade + vec3(0.92, 0.96, 1.0) * spec * color.a;
+
+                float fade = smoothstep(0.0, 0.16, sp);
+                return color * (bounds * fade);
+            }
+        "
+    }
+
+    window-close {
+        duration-ms 240
+        curve "linear"
+        custom-shader r"
+            vec4 close_color(vec3 coords_geo, vec3 size_geo) {
+                if (coords_geo.y < 0.0 || coords_geo.y > 1.0 ||
+                    coords_geo.x < -0.15 || coords_geo.x > 1.15) {
+                    return vec4(0.0);
+                }
+
+                float p = niri_clamped_progress;
+                vec2 size = max(size_geo.xy, vec2(1.0));
+                float num_slats = 8.0;
+
+                float slat_id = floor(clamp(coords_geo.y, 0.0, 0.9999) * num_slats);
+                float slat_h = size.y / num_slats;
+                float slat_center_y = (slat_id + 0.5) / num_slats;
+
+                // 自下而上级联合拢，每片独立 ease-in-cubic 加速翻隐
+                float delay = ((num_slats - 1.0 - slat_id) / (num_slats - 1.0)) * 0.42;
+                float sp = clamp((p - delay) / 0.58, 0.0, 1.0);
+                if (sp >= 0.9999) {
+                    return vec4(0.0);
+                }
+                float ease = sp * sp * sp;
+
+                float theta = ease * 1.48;
+                float ct = cos(theta);
+                float st = sin(theta);
+                float gap_scale = mix(1.0, 0.92, st);
+
+                float x_scr = (coords_geo.x - 0.5) * size.x;
+                float y_scr = (coords_geo.y - slat_center_y) * size.y;
+
+                float D = max(size.y * 1.35, slat_h * 7.5);
+                float denom = D * ct - y_scr * st;
+                if (denom <= 0.001) {
+                    return vec4(0.0);
+                }
+
+                float y_src = (y_scr * D) / (denom * gap_scale);
+                float x_src = (x_scr * D * ct) / (denom * gap_scale);
+
+                float ly = y_src / slat_h + 0.5;
+                float sample_x = x_src / size.x + 0.5;
+
+                float aa_active = smoothstep(0.0, 0.04, st);
+                float aa_x = max((1.5 / size.x) * aa_active, 0.0001);
+                float aa_y = max((1.5 / max(slat_h, 1.0)) * aa_active, 0.0001);
+
+                float mx = smoothstep(-aa_x, 0.0, sample_x) * (1.0 - smoothstep(1.0, 1.0 + aa_x, sample_x));
+                float my = smoothstep(-aa_y, 0.0, ly) * (1.0 - smoothstep(1.0, 1.0 + aa_y, ly));
+                float bounds = mx * my;
+                if (bounds <= 0.0001) {
+                    return vec4(0.0);
+                }
+
+                vec2 sample_uv = vec2(
+                    clamp(sample_x, 0.0, 1.0),
+                    (slat_id + clamp(ly, 0.0, 1.0)) / num_slats
+                );
+                vec3 tc = niri_geo_to_tex * vec3(sample_uv, 1.0);
+                vec4 color = texture2D(niri_tex, tc.st);
+
+                float shade = 0.54 + 0.46 * ct;
+                float dspec = (ly - 0.35) * 3.5;
+                float spec = exp(-dspec * dspec) * st * ct * 0.28;
+                color.rgb = color.rgb * shade + vec3(0.92, 0.96, 1.0) * spec * color.a;
+
+                float fade = 1.0 - smoothstep(0.84, 1.0, sp);
+                return color * (bounds * fade);
+            }
+        "
+    }
+}

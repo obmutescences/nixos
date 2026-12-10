@@ -1,26 +1,30 @@
 // Burn Effect with Ashes - Windows burn with 8 random ember colors, floating ash, and glowing sparks
 //
 // Adjustable parameters:
-// - uv * 8.0: Edge roughness - higher = finer burn pattern
-// - threshold * 0.8: Burn reach - how far burn extends into window
-// - 0.08: Glow width - width of ember glow line
-// - 150.0 in ash_particle: Ash size - higher = smaller particles
-// - 280.0 in ember_spark: Spark size - higher = smaller sparks
-// - Loop counts (7.0, 8.0): Particle layers - more = more particles (performance impact)
+// - uv * aspect * 8.0: Edge roughness - higher = finer burn pattern
+// - threshold range: Burn reach across window
+// - glow_w (0.08): Glow width - width of ember glow line
+// - 140.0 in ash_particle: Ash size - higher = smaller particles
+// - 190.0 in ember_spark: Spark density - higher = finer sparks
 
 animations {
     window-open {
-        duration-ms 200
-        curve "linear"
+        duration-ms 220
+        curve "ease-out-quad"
         custom-shader r"
-            float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+            float hash(vec2 p) {
+                vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+                p3 += dot(p3, p3.yzx + 33.33);
+                return fract((p3.x + p3.y) * p3.z);
+            }
             float noise(vec2 p) {
-                vec2 i = floor(p); vec2 f = fract(p);
+                vec2 i = floor(p);
+                vec2 f = fract(p);
                 f = f * f * (3.0 - 2.0 * f);
                 return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
                            mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
             }
-            vec3 get_ember_colors(float seed, out vec3 inner, out vec3 outer) {
+            void get_ember_colors(float seed, out vec3 inner, out vec3 outer) {
                 if (seed < 0.125) { inner = vec3(1.0, 0.3, 0.0); outer = vec3(1.0, 0.8, 0.2); }       // orange
                 else if (seed < 0.250) { inner = vec3(0.2, 0.4, 1.0); outer = vec3(0.5, 0.8, 1.0); } // blue
                 else if (seed < 0.375) { inner = vec3(0.6, 0.1, 0.9); outer = vec3(0.9, 0.5, 1.0); } // purple
@@ -29,41 +33,66 @@ animations {
                 else if (seed < 0.750) { inner = vec3(0.0, 0.8, 0.9); outer = vec3(0.7, 1.0, 1.0); } // cyan
                 else if (seed < 0.875) { inner = vec3(0.9, 0.7, 0.1); outer = vec3(1.0, 1.0, 0.8); } // gold
                 else { inner = vec3(0.8, 0.2, 0.1); outer = vec3(1.0, 0.5, 0.2); }                   // red
-                return inner;
             }
             vec4 open_color(vec3 coords_geo, vec3 size_geo) {
-                if (coords_geo.x < 0.0 || coords_geo.x > 1.0 || coords_geo.y < 0.0 || coords_geo.y > 1.0) return vec4(0.0);
+                if (coords_geo.x < 0.0 || coords_geo.x > 1.0 || coords_geo.y < 0.0 || coords_geo.y > 1.0) {
+                    return vec4(0.0);
+                }
                 float progress = niri_clamped_progress;
                 vec2 uv = coords_geo.xy;
+                vec2 aspect = vec2(size_geo.x / max(size_geo.y, 1.0), 1.0);
+
                 vec3 coords_tex = niri_geo_to_tex * vec3(uv, 1.0);
                 vec4 color = texture2D(niri_tex, coords_tex.st);
+
                 float edge_dist = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
-                float n = noise(uv * 8.0 + niri_random_seed * 100.0) * 0.3;
+                float n = noise(uv * aspect * 8.0 + niri_random_seed * 37.0) * 0.3;
                 float burn_line = edge_dist + n;
-                float threshold = progress * 0.8;
+
+                // 扫描终点覆盖 burn_line 最大值 + glow_w，杜绝 p=1 中心火线突切
+                float glow_w = 0.08;
+                float edge_aa = 0.015;
+                float threshold = mix(-0.02, 0.90, progress);
+
+                float reveal = (1.0 - smoothstep(threshold - edge_aa, threshold + edge_aa, burn_line))
+                             * smoothstep(0.0, 0.04, progress);
+                if (reveal <= 0.0001) {
+                    return vec4(0.0);
+                }
+
                 vec3 ember_inner, ember_outer;
                 get_ember_colors(niri_random_seed, ember_inner, ember_outer);
-                if (burn_line < threshold - 0.08) return color;
-                else if (burn_line < threshold) {
-                    vec3 ember = mix(ember_inner, ember_outer, (burn_line - threshold + 0.08) / 0.08);
-                    return vec4(mix(ember, color.rgb, 0.3), color.a);
-                } else return vec4(0.0);
+
+                float band_pos = clamp((burn_line - (threshold - glow_w)) / glow_w, 0.0, 1.0);
+                float ember_mask = smoothstep(0.0, 0.35, band_pos) * (1.0 - smoothstep(0.82, 1.0, band_pos));
+                vec3 ember = mix(ember_inner, ember_outer, band_pos);
+
+                // 预乘安全融合，圆角透明处不溢色
+                vec3 final_rgb = mix(color.rgb, ember * color.a, ember_mask * 0.78);
+                final_rgb += ember_outer * ember_mask * 0.25 * color.a;
+
+                return vec4(final_rgb, color.a) * reveal;
             }
         "
     }
 
     window-close {
-        duration-ms 250
+        duration-ms 260
         curve "linear"
         custom-shader r"
-            float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+            float hash(vec2 p) {
+                vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+                p3 += dot(p3, p3.yzx + 33.33);
+                return fract((p3.x + p3.y) * p3.z);
+            }
             float noise(vec2 p) {
-                vec2 i = floor(p); vec2 f = fract(p);
+                vec2 i = floor(p);
+                vec2 f = fract(p);
                 f = f * f * (3.0 - 2.0 * f);
                 return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
                            mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
             }
-            vec3 get_ember_colors(float seed, out vec3 inner, out vec3 outer) {
+            void get_ember_colors(float seed, out vec3 inner, out vec3 outer) {
                 if (seed < 0.125) { inner = vec3(1.0, 0.3, 0.0); outer = vec3(1.0, 0.8, 0.2); }
                 else if (seed < 0.250) { inner = vec3(0.2, 0.4, 1.0); outer = vec3(0.5, 0.8, 1.0); }
                 else if (seed < 0.375) { inner = vec3(0.6, 0.1, 0.9); outer = vec3(0.9, 0.5, 1.0); }
@@ -72,61 +101,110 @@ animations {
                 else if (seed < 0.750) { inner = vec3(0.0, 0.8, 0.9); outer = vec3(0.7, 1.0, 1.0); }
                 else if (seed < 0.875) { inner = vec3(0.9, 0.7, 0.1); outer = vec3(1.0, 1.0, 0.8); }
                 else { inner = vec3(0.8, 0.2, 0.1); outer = vec3(1.0, 0.5, 0.2); }
-                return inner;
             }
-            float ash_particle(vec2 uv, float seed) {
-                float pn = noise(uv * 150.0 + seed * 50.0);
-                return pn < 0.78 ? 0.0 : (pn - 0.78) / 0.22;
+            float ash_particle(vec2 uv, vec2 aspect, float seed) {
+                float pn = noise(uv * aspect * 140.0 + seed * 31.0);
+                return smoothstep(0.78, 0.96, pn);
             }
-            float ember_spark(vec2 uv, float seed) {
-                float sn = hash(floor(uv * 280.0) + seed * 100.0);
-                return sn < 0.982 ? 0.0 : pow((sn - 0.982) / 0.018, 2.0);
+            float ember_spark(vec2 uv, vec2 aspect, float seed) {
+                vec2 grid = uv * aspect * 190.0;
+                vec2 id = floor(grid);
+                vec2 f = fract(grid) - 0.5;
+                float sn = hash(id + seed * 47.0);
+                if (sn < 0.975) {
+                    return 0.0;
+                }
+                float intensity = (sn - 0.975) / 0.025;
+                float dot_shape = 1.0 - smoothstep(0.08, 0.44, length(f));
+                return intensity * intensity * dot_shape;
             }
             vec4 close_color(vec3 coords_geo, vec3 size_geo) {
+                if (coords_geo.x < -0.35 || coords_geo.x > 1.35 ||
+                    coords_geo.y < -0.65 || coords_geo.y > 1.25) {
+                    return vec4(0.0);
+                }
+
                 float progress = niri_clamped_progress;
                 vec2 uv = coords_geo.xy;
+                vec2 aspect = vec2(size_geo.x / max(size_geo.y, 1.0), 1.0);
+
                 vec3 ember_inner, ember_outer;
                 get_ember_colors(niri_random_seed, ember_inner, ember_outer);
+
+                // 粒子尾段柔和淡散至 0，彻底消除 p=1 灰烬/火花突灭
+                float particle_env = smoothstep(0.0, 0.08, progress) * (1.0 - smoothstep(0.66, 1.0, progress));
                 vec4 particles = vec4(0.0);
-                for (float i = 0.0; i < 7.0; i++) {
-                    float ls = niri_random_seed + i * 0.1;
-                    vec2 auv = uv; auv.y += progress * (0.25 + i * 0.12);
-                    auv.x += progress * (noise(vec2(i, ls) * 10.0) - 0.5) * 0.4 + sin(progress * 6.28 + i * 1.5) * 0.03;
-                    float ed = min(min(auv.x, 1.0 - auv.x), min(auv.y, 1.0 - auv.y));
-                    float sz = progress * 0.75;
-                    if (ed < sz && ed > 0.0) {
-                        float p = ash_particle(auv, ls);
-                        float fade = (1.0 - smoothstep(0.0, sz, ed)) * (1.0 - progress * 0.4);
-                        particles.rgb += mix(ember_outer * 0.5, vec3(0.3), 0.4 + i * 0.1) * p * fade * 0.7;
-                        particles.a += p * fade * 0.5;
+
+                if (particle_env > 0.001) {
+                    float ash_sz = progress * 0.75;
+                    for (float i = 0.0; i < 7.0; i += 1.0) {
+                        float ls = niri_random_seed + i * 0.13;
+                        vec2 auv = uv;
+                        auv.y += progress * (0.25 + i * 0.11);
+                        auv.x += progress * (hash(vec2(i + 1.0, ls * 19.0)) - 0.5) * 0.38
+                               + sin(progress * 6.2831853 + i * 1.5) * 0.028;
+                        float ed = min(min(auv.x, 1.0 - auv.x), min(auv.y, 1.0 - auv.y));
+                        if (ash_sz > 0.002 && ed < ash_sz && ed > 0.0) {
+                            float p = ash_particle(auv, aspect, ls);
+                            float soft_edge = smoothstep(0.0, 0.04, ed);
+                            float fade = (1.0 - smoothstep(0.0, ash_sz, ed)) * soft_edge * particle_env;
+                            float pa = p * fade * 0.45;
+                            vec3 ash_rgb = mix(ember_outer * 0.5, vec3(0.32), 0.4 + i * 0.08);
+                            particles.rgb += ash_rgb * pa;
+                            particles.a += pa;
+                        }
                     }
-                }
-                for (float j = 0.0; j < 8.0; j++) {
-                    float ss = niri_random_seed + j * 0.17 + 0.5;
-                    vec2 suv = uv; suv.y += progress * (0.4 + j * 0.1);
-                    suv.x += progress * (hash(vec2(j, ss)) - 0.5) * 0.5 + sin(progress * 10.0 + j * 2.0) * 0.025;
-                    float ed = min(min(suv.x, 1.0 - suv.x), min(suv.y, 1.0 - suv.y));
-                    float sz = progress * 0.7;
-                    if (ed < sz && ed > 0.0) {
-                        float sp = ember_spark(suv, ss);
-                        float fade = (1.0 - smoothstep(0.0, sz * 0.8, ed)) * (1.0 - progress * 0.6);
-                        float flicker = 0.7 + 0.3 * sin(progress * 20.0 + j * 3.0);
-                        particles.rgb += ember_inner * sp * fade * flicker * 1.5;
-                        particles.a += sp * fade * 0.8;
+
+                    float spark_sz = progress * 0.70;
+                    for (float j = 0.0; j < 8.0; j += 1.0) {
+                        float ss = niri_random_seed + j * 0.17 + 0.5;
+                        vec2 suv = uv;
+                        suv.y += progress * (0.40 + j * 0.09);
+                        suv.x += progress * (hash(vec2(j + 3.0, ss * 23.0)) - 0.5) * 0.45
+                               + sin(progress * 10.0 + j * 2.0) * 0.022;
+                        float ed = min(min(suv.x, 1.0 - suv.x), min(suv.y, 1.0 - suv.y));
+                        if (spark_sz > 0.002 && ed < spark_sz && ed > 0.0) {
+                            float sp = ember_spark(suv, aspect, ss);
+                            float soft_edge = smoothstep(0.0, 0.04, ed);
+                            float fade = (1.0 - smoothstep(0.0, spark_sz * 0.8, ed)) * soft_edge * particle_env;
+                            float flicker = 0.72 + 0.28 * sin(progress * 18.0 + j * 3.0);
+                            float sa = sp * fade * 0.75;
+                            particles.rgb += ember_inner * sp * fade * flicker * 1.45;
+                            particles.a += sa;
+                        }
                     }
+                    particles.a = min(particles.a, 1.0);
                 }
-                if (coords_geo.x < 0.0 || coords_geo.x > 1.0 || coords_geo.y < 0.0 || coords_geo.y > 1.0) return particles;
+
+                if (coords_geo.x < 0.0 || coords_geo.x > 1.0 || coords_geo.y < 0.0 || coords_geo.y > 1.0) {
+                    return particles;
+                }
+
                 vec3 coords_tex = niri_geo_to_tex * vec3(uv, 1.0);
                 vec4 color = texture2D(niri_tex, coords_tex.st);
+
                 float edge_dist = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
-                float n = noise(uv * 8.0 + niri_random_seed * 100.0) * 0.3;
+                float n = noise(uv * aspect * 8.0 + niri_random_seed * 37.0) * 0.3;
                 float burn_line = edge_dist + n;
-                float threshold = progress * 0.8;
-                if (burn_line > threshold + 0.08) return color + particles;
-                else if (burn_line > threshold) {
-                    vec3 ember = mix(ember_inner, ember_outer, 1.0 - (burn_line - threshold) / 0.08);
-                    return vec4(mix(ember, color.rgb, 0.3), color.a) + particles;
-                } else return particles;
+
+                // 起点从 -0.10 开始，消除首帧边缘瞬间起火跳变
+                float glow_w = 0.08;
+                float edge_aa = 0.015;
+                float threshold = mix(-0.10, 0.84, progress);
+
+                float remain = smoothstep(threshold - edge_aa, threshold + edge_aa, burn_line);
+                float band_pos = clamp((burn_line - threshold) / glow_w, 0.0, 1.0);
+                float ember_mask = (1.0 - smoothstep(0.65, 1.0, band_pos)) * smoothstep(0.0, 0.18, band_pos) * remain;
+                vec3 ember = mix(ember_outer, ember_inner, band_pos);
+
+                vec3 win_rgb = mix(color.rgb, ember * color.a, ember_mask * 0.78);
+                win_rgb += ember_outer * ember_mask * 0.28 * color.a;
+                vec4 win_col = vec4(win_rgb, color.a) * remain;
+
+                // 预乘 alpha_over 叠加飘散灰烬与火花
+                vec4 out_col = particles + win_col * (1.0 - particles.a);
+                out_col.a = min(out_col.a, 1.0);
+                return out_col;
             }
         "
     }

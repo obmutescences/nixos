@@ -1,8 +1,4 @@
 animations {
-
-    // Slow down all animations by this factor. Values below 1 speed them up instead.
-    slowdown 3.0
-
     window-open {
         duration-ms 280
         curve "linear"
@@ -13,7 +9,9 @@ float saturate(float x) {
 }
 
 float hash(vec2 p) {
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
 }
 
 float noise(vec2 p) {
@@ -53,28 +51,39 @@ vec4 alpha_over(vec4 base, vec4 over) {
 }
 
 vec4 burn_sample(vec3 coords_geo, vec3 size_geo, bool opening) {
-    if (coords_geo.x < -1.2 || coords_geo.x > 2.2 || coords_geo.y < -1.2 || coords_geo.y > 2.2) {
-        return vec4(0.0);
-    }
-
     vec2 uv = coords_geo.xy;
     vec3 tex_coords = niri_geo_to_tex * coords_geo;
     vec4 tex = texture2D(niri_tex, tex_coords.st);
+
+    // 圆角透明区域直接跳过，避免窗外画出火焰方框
+    float win_mask = smoothstep(0.0, 0.05, tex.a);
+    if (win_mask <= 0.0001) {
+        return vec4(0.0);
+    }
 
     float progress = niri_clamped_progress;
     float scale = 1.0;
     float turbulence = 0.22;
     vec2 start_pos = vec2(0.5, 0.95);
-    vec2 seed = vec2(niri_random_seed, fract(niri_random_seed * 37.17));
+    vec2 seed = vec2(niri_random_seed * 19.3, fract(niri_random_seed * 37.17) * 23.1);
 
     float scorch_width = 0.20 * scale;
-    float burn_width   = 0.030 * scale;
-    float smoke_width  = 0.90 * scale;
+    float burn_width   = 0.032 * scale;
+    float smoke_width  = 0.85 * scale;
     float flame_width  = 0.20 * scale;
 
-    float hide_threshold = mix(opening ? 0.0 : -scorch_width,
-                               1.0 + smoke_width,
-                               progress);
+    float aspect = max(max(size_geo.x, size_geo.y), 1.0);
+    vec2 scale_xy = size_geo.xy / aspect;
+    float circle = length((uv - start_pos) * scale_xy);
+    // 动态计算到顶角的最大半径，彻底消除竖分屏/高窗口结尾残烟跳变
+    float max_radius = length(vec2(0.5, 0.95) * scale_xy);
+    float max_grad = max(max_radius, 1.0) + 0.06;
+
+    float hide_threshold = mix(
+        opening ? -(burn_width + 0.02) : -(scorch_width + 0.02),
+        max_grad + smoke_width,
+        progress
+    );
 
     vec2 scorch_range = opening
         ? vec2(hide_threshold - scorch_width, hide_threshold)
@@ -83,59 +92,66 @@ vec4 burn_sample(vec3 coords_geo, vec3 size_geo, bool opening) {
     vec2 flame_range = vec2(hide_threshold - flame_width, hide_threshold);
     vec2 smoke_range = vec2(hide_threshold - smoke_width, hide_threshold);
 
-    float aspect = max(size_geo.x, size_geo.y);
-    float circle = length((uv - start_pos) * (size_geo.xy / aspect));
-
     vec2 p = uv * (size_geo.xy / 240.0) / scale;
     float smoke_noise = fbm(p * 2.2 + seed + vec2(0.0, progress * 1.8));
-    float gradient = mix(circle, smoke_noise,
-                         saturate(200.0 * turbulence * scale / max(size_geo.x, size_geo.y)));
+    // 高分屏下仍保持自然火焰锯齿，不退化成呆板圆弧
+    float turb_mix = clamp(turbulence * 0.65 * (1080.0 / max(aspect, 400.0)), 0.09, 0.22);
+    float gradient = mix(circle, smoke_noise, turb_mix);
 
+    // 全部采用正序 smoothstep（修复 4 处反向 smoothstep UB）
     float smoke_mask = smoothstep(0.0, 1.0, (gradient - smoke_range.x) / smoke_width);
     float flame_mask = smoothstep(0.0, 1.0, (gradient - flame_range.x) / flame_width);
-    float fire_mask = smoothstep(1.0, 0.0, abs(gradient - hide_threshold) / burn_width);
-    float scorch_mask = smoothstep(1.0, 0.0, (gradient - scorch_range.x) / scorch_width);
-
+    float fire_mask  = 1.0 - smoothstep(0.0, 1.0, abs(gradient - hide_threshold) / burn_width);
+    float scorch_mask = 1.0 - smoothstep(0.0, 1.0, (gradient - scorch_range.x) / scorch_width);
     if (opening) {
         scorch_mask = 1.0 - scorch_mask;
     }
 
-    vec4 color = vec4(0.0);
-    bool show_tex = (!opening && gradient > hide_threshold) || (opening && gradient < hide_threshold);
+    // 柔边抗锯齿替代硬 bool 切边
+    float edge_aa = 0.012;
+    float tex_mask = opening
+        ? (1.0 - smoothstep(hide_threshold - edge_aa, hide_threshold + edge_aa, gradient))
+        : smoothstep(hide_threshold - edge_aa, hide_threshold + edge_aa, gradient);
 
-    if (show_tex) {
-        color = tex;
-    }
+    vec4 color = tex * tex_mask;
+    float fx_env = smoothstep(0.0, 0.06, progress) * (1.0 - smoothstep(0.92, 1.0, progress));
 
     if (smoke_range.x < gradient && gradient < smoke_range.y) {
-        float smoke = smoke_mask * smoke_noise * 0.55;
+        float smoke = smoke_mask * smoke_noise * 0.55 * fx_env * win_mask;
         color = alpha_over(color, vec4(vec3(smoke * 0.45), smoke));
 
         float ember_noise = fbm(p * 5.0 + seed * 3.0 - smoke_noise * vec2(0.0, 0.8));
-        float embers = clamp(pow(max(ember_noise - 0.15, 0.0), 8.0) * 3.0, 0.0, 1.0) * smoke_mask;
+        float en = max(ember_noise - 0.15, 0.0);
+        float en2 = en * en;
+        float en4 = en2 * en2;
+        float embers = clamp((en4 * en4) * 3.0, 0.0, 1.0) * smoke_mask * fx_env * win_mask;
         vec3 ember_rgb = fire_ramp(0.45 + embers * 0.55) * embers;
-        color += vec4(ember_rgb, embers);
+        color.rgb += ember_rgb;
+        color.a = min(1.0, color.a + embers * 0.7);
     }
 
     if (scorch_range.x < gradient && gradient < scorch_range.y) {
-        vec3 scorch = mix(color.rgb, vec3(0.10, 0.05, 0.02) * color.a, 0.4);
-        color.rgb = mix(color.rgb, scorch, scorch_mask);
+        vec3 scorch = mix(color.rgb, vec3(0.10, 0.05, 0.02) * color.a, 0.42);
+        color.rgb = mix(color.rgb, scorch, scorch_mask * fx_env);
     }
 
     if (min(burn_range.x, flame_range.x) < gradient && gradient < max(burn_range.y, flame_range.y)) {
         float flame_noise = fbm(p * 3.2 + seed * 5.0 + vec2(0.0, progress * 3.5));
 
         if (flame_range.x < gradient && gradient < flame_range.y) {
-            float flame = clamp(pow(max(flame_noise - 0.05, 0.0), 5.5) * 2.4, 0.0, 1.0) * flame_mask;
+            float fn = max(flame_noise - 0.05, 0.0);
+            float flame = (fn <= 0.0 ? 0.0 : clamp(pow(fn, 5.5) * 2.4, 0.0, 1.0)) * flame_mask * fx_env * win_mask;
             vec3 flame_rgb = fire_ramp(0.65 + flame * 0.35) * flame;
-            color += vec4(flame_rgb, flame);
+            color.rgb += flame_rgb;
+            color.a = min(1.0, color.a + flame * 0.8);
         }
 
         if (burn_range.x < gradient && gradient < burn_range.y) {
-            float fire = fire_mask * pow(max(flame_noise, 0.0), 2.0) * max(color.a, 0.15);
-            fire = clamp(fire, 0.0, 1.0);
+            float bn = max(flame_noise, 0.0);
+            float fire = clamp(fire_mask * (bn * bn) * tex.a * fx_env, 0.0, 1.0);
             vec3 fire_rgb = fire_ramp(0.75 + fire * 0.25) * fire;
-            color += vec4(fire_rgb, fire);
+            color.rgb += fire_rgb;
+            color.a = min(1.0, color.a + fire * 0.85);
         }
     }
 
@@ -163,7 +179,9 @@ float saturate(float x) {
 }
 
 float hash(vec2 p) {
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
 }
 
 float noise(vec2 p) {
@@ -203,28 +221,37 @@ vec4 alpha_over(vec4 base, vec4 over) {
 }
 
 vec4 burn_sample(vec3 coords_geo, vec3 size_geo, bool opening) {
-    if (coords_geo.x < -1.2 || coords_geo.x > 2.2 || coords_geo.y < -1.2 || coords_geo.y > 2.2) {
-        return vec4(0.0);
-    }
-
     vec2 uv = coords_geo.xy;
     vec3 tex_coords = niri_geo_to_tex * coords_geo;
     vec4 tex = texture2D(niri_tex, tex_coords.st);
+
+    float win_mask = smoothstep(0.0, 0.05, tex.a);
+    if (win_mask <= 0.0001) {
+        return vec4(0.0);
+    }
 
     float progress = niri_clamped_progress;
     float scale = 1.0;
     float turbulence = 0.22;
     vec2 start_pos = vec2(0.5, 0.95);
-    vec2 seed = vec2(niri_random_seed, fract(niri_random_seed * 37.17));
+    vec2 seed = vec2(niri_random_seed * 19.3, fract(niri_random_seed * 37.17) * 23.1);
 
     float scorch_width = 0.20 * scale;
-    float burn_width   = 0.030 * scale;
-    float smoke_width  = 0.90 * scale;
+    float burn_width   = 0.032 * scale;
+    float smoke_width  = 0.85 * scale;
     float flame_width  = 0.20 * scale;
 
-    float hide_threshold = mix(opening ? 0.0 : -scorch_width,
-                               1.0 + smoke_width,
-                               progress);
+    float aspect = max(max(size_geo.x, size_geo.y), 1.0);
+    vec2 scale_xy = size_geo.xy / aspect;
+    float circle = length((uv - start_pos) * scale_xy);
+    float max_radius = length(vec2(0.5, 0.95) * scale_xy);
+    float max_grad = max(max_radius, 1.0) + 0.06;
+
+    float hide_threshold = mix(
+        opening ? -(burn_width + 0.02) : -(scorch_width + 0.02),
+        max_grad + smoke_width,
+        progress
+    );
 
     vec2 scorch_range = opening
         ? vec2(hide_threshold - scorch_width, hide_threshold)
@@ -233,59 +260,63 @@ vec4 burn_sample(vec3 coords_geo, vec3 size_geo, bool opening) {
     vec2 flame_range = vec2(hide_threshold - flame_width, hide_threshold);
     vec2 smoke_range = vec2(hide_threshold - smoke_width, hide_threshold);
 
-    float aspect = max(size_geo.x, size_geo.y);
-    float circle = length((uv - start_pos) * (size_geo.xy / aspect));
-
     vec2 p = uv * (size_geo.xy / 240.0) / scale;
     float smoke_noise = fbm(p * 2.2 + seed + vec2(0.0, progress * 1.8));
-    float gradient = mix(circle, smoke_noise,
-                         saturate(200.0 * turbulence * scale / max(size_geo.x, size_geo.y)));
+    float turb_mix = clamp(turbulence * 0.65 * (1080.0 / max(aspect, 400.0)), 0.09, 0.22);
+    float gradient = mix(circle, smoke_noise, turb_mix);
 
     float smoke_mask = smoothstep(0.0, 1.0, (gradient - smoke_range.x) / smoke_width);
     float flame_mask = smoothstep(0.0, 1.0, (gradient - flame_range.x) / flame_width);
-    float fire_mask = smoothstep(1.0, 0.0, abs(gradient - hide_threshold) / burn_width);
-    float scorch_mask = smoothstep(1.0, 0.0, (gradient - scorch_range.x) / scorch_width);
-
+    float fire_mask  = 1.0 - smoothstep(0.0, 1.0, abs(gradient - hide_threshold) / burn_width);
+    float scorch_mask = 1.0 - smoothstep(0.0, 1.0, (gradient - scorch_range.x) / scorch_width);
     if (opening) {
         scorch_mask = 1.0 - scorch_mask;
     }
 
-    vec4 color = vec4(0.0);
-    bool show_tex = (!opening && gradient > hide_threshold) || (opening && gradient < hide_threshold);
+    float edge_aa = 0.012;
+    float tex_mask = opening
+        ? (1.0 - smoothstep(hide_threshold - edge_aa, hide_threshold + edge_aa, gradient))
+        : smoothstep(hide_threshold - edge_aa, hide_threshold + edge_aa, gradient);
 
-    if (show_tex) {
-        color = tex;
-    }
+    vec4 color = tex * tex_mask;
+    float fx_env = smoothstep(0.0, 0.06, progress) * (1.0 - smoothstep(0.92, 1.0, progress));
 
     if (smoke_range.x < gradient && gradient < smoke_range.y) {
-        float smoke = smoke_mask * smoke_noise * 0.55;
+        float smoke = smoke_mask * smoke_noise * 0.55 * fx_env * win_mask;
         color = alpha_over(color, vec4(vec3(smoke * 0.45), smoke));
 
         float ember_noise = fbm(p * 5.0 + seed * 3.0 - smoke_noise * vec2(0.0, 0.8));
-        float embers = clamp(pow(max(ember_noise - 0.15, 0.0), 8.0) * 3.0, 0.0, 1.0) * smoke_mask;
+        float en = max(ember_noise - 0.15, 0.0);
+        float en2 = en * en;
+        float en4 = en2 * en2;
+        float embers = clamp((en4 * en4) * 3.0, 0.0, 1.0) * smoke_mask * fx_env * win_mask;
         vec3 ember_rgb = fire_ramp(0.45 + embers * 0.55) * embers;
-        color += vec4(ember_rgb, embers);
+        color.rgb += ember_rgb;
+        color.a = min(1.0, color.a + embers * 0.7);
     }
 
     if (scorch_range.x < gradient && gradient < scorch_range.y) {
-        vec3 scorch = mix(color.rgb, vec3(0.10, 0.05, 0.02) * color.a, 0.4);
-        color.rgb = mix(color.rgb, scorch, scorch_mask);
+        vec3 scorch = mix(color.rgb, vec3(0.10, 0.05, 0.02) * color.a, 0.42);
+        color.rgb = mix(color.rgb, scorch, scorch_mask * fx_env);
     }
 
     if (min(burn_range.x, flame_range.x) < gradient && gradient < max(burn_range.y, flame_range.y)) {
         float flame_noise = fbm(p * 3.2 + seed * 5.0 + vec2(0.0, progress * 3.5));
 
         if (flame_range.x < gradient && gradient < flame_range.y) {
-            float flame = clamp(pow(max(flame_noise - 0.05, 0.0), 5.5) * 2.4, 0.0, 1.0) * flame_mask;
+            float fn = max(flame_noise - 0.05, 0.0);
+            float flame = (fn <= 0.0 ? 0.0 : clamp(pow(fn, 5.5) * 2.4, 0.0, 1.0)) * flame_mask * fx_env * win_mask;
             vec3 flame_rgb = fire_ramp(0.65 + flame * 0.35) * flame;
-            color += vec4(flame_rgb, flame);
+            color.rgb += flame_rgb;
+            color.a = min(1.0, color.a + flame * 0.8);
         }
 
         if (burn_range.x < gradient && gradient < burn_range.y) {
-            float fire = fire_mask * pow(max(flame_noise, 0.0), 2.0) * max(color.a, 0.15);
-            fire = clamp(fire, 0.0, 1.0);
+            float bn = max(flame_noise, 0.0);
+            float fire = clamp(fire_mask * (bn * bn) * tex.a * fx_env, 0.0, 1.0);
             vec3 fire_rgb = fire_ramp(0.75 + fire * 0.25) * fire;
-            color += vec4(fire_rgb, fire);
+            color.rgb += fire_rgb;
+            color.a = min(1.0, color.a + fire * 0.85);
         }
     }
 

@@ -1,147 +1,126 @@
-//This was a nightmare to make but here
-// original code from; https://github.com/XansiVA
+// original code from: https://github.com/XansiVA
 
 animations {
-    // workspace-switch {
-    //     spring damping-ratio=0.80 stiffness=523 epsilon=0.0001
-    // }
     window-open {
-		duration-ms 220
-		curve "ease-out-quad"
-		custom-shader "
-		vec4 open_color(vec3 coords_geo, vec3 size_geo) {
-			float progress = niri_clamped_progress;
-			
-			// Completely random angle (0 to 2*PI)
-			float random_angle = niri_random_seed * 6.28318;
-			
-			// Rotate the coordinates to create tilted ribbons
-			vec2 coords = coords_geo.xy - 0.5;
-			float cos_a = cos(random_angle);
-			float sin_a = sin(random_angle);
-			vec2 rotated = vec2(
-				coords.x * cos_a - coords.y * sin_a,
-				coords.x * sin_a + coords.y * cos_a
-			);
-			
-			// Now work with rotated Y position for ribbon indexing
-			float y_pos = rotated.y + 0.5;
-			
-			// Equal-sized ribbons (20 total)
-			float ribbon_count = 20.0;
-			float ribbon_index = floor(y_pos * ribbon_count);
-			
-			// Alternating pattern: even = left, odd = right
-			float direction = mod(ribbon_index, 2.0) == 0.0 ? -1.0 : 1.0;
-			
-			// Cascading delay
-			float delay = ribbon_index / ribbon_count * 0.5;
-			float ribbon_progress = clamp((progress - delay) / (1.0 - delay), 0.0, 1.0);
-			
-			// Slide along the rotated X axis
-			rotated.x += (1.0 - ribbon_progress) * direction * 2.0;
-			
-			// Rotate back to get final coordinates
-			coords = vec2(
-				rotated.x * cos_a + rotated.y * sin_a,
-				-rotated.x * sin_a + rotated.y * cos_a
-			);
-			coords += 0.5;
-			
-			// Regular sampling
-			vec3 coords_tex = niri_geo_to_tex * vec3(coords.x, coords.y, 1.0);
-			vec4 color = texture2D(niri_tex, coords_tex.xy);
-			
-			// Check if ribbon hasn't arrived yet
-			if (coords.x < 0.0 || coords.x > 1.0) {
-				return vec4(0.0);
-			}
-			
-			return color;
-		}"
-	}
+        duration-ms 240
+        curve "linear"
+        custom-shader r"
+        vec4 open_color(vec3 coords_geo, vec3 size_geo) {
+            float progress = niri_clamped_progress;
 
-		
-	window-close {
-		duration-ms 200
-		curve "ease-out-quad"
-		custom-shader "
-		vec4 close_color(vec3 coords_geo, vec3 size_geo) {
-			float progress = niri_clamped_progress;
-			
-			// Completely random angle (0 to 2*PI)
-			float random_angle = niri_random_seed * 6.28318;
-			
-			// Rotate the coordinates to create tilted ribbons
-			vec2 coords = coords_geo.xy - 0.5; // center
-			float cos_a = cos(random_angle);
-			float sin_a = sin(random_angle);
-			vec2 rotated = vec2(
-				coords.x * cos_a - coords.y * sin_a,
-				coords.x * sin_a + coords.y * cos_a
-			);
-			
-			// Now work with rotated Y position for ribbon indexing
-			float y_pos = rotated.y + 0.5;
-			
-			// Equal-sized ribbons (20 total)
-			float ribbon_count = 20.0;
-			float ribbon_index = floor(y_pos * ribbon_count);
-			
-			// Alternating pattern: even = left, odd = right
-			float direction = mod(ribbon_index, 2.0) == 0.0 ? -1.0 : 1.0;
-			
-			// Cascading delay
-			float delay = ribbon_index / ribbon_count * 0.5;
-			float ribbon_progress = clamp((progress - delay) / (1.0 - delay), 0.0, 1.0);
-			
-			// Slide along the rotated X axis
-			rotated.x += ribbon_progress * direction * 2.0;
-			
-			// Rotate back to get final coordinates
-			coords = vec2(
-				rotated.x * cos_a + rotated.y * sin_a,
-				-rotated.x * sin_a + rotated.y * cos_a
-			);
-			coords += 0.5; // uncenter
-			
-			// Regular sampling
-			vec3 coords_tex = niri_geo_to_tex * vec3(coords.x, coords.y, 1.0);
-			vec4 color = texture2D(niri_tex, coords_tex.xy);
-			
-			// Check if ribbon has moved out of bounds
-			if (coords.x < 0.0 || coords.x > 1.0) {
-				return vec4(0.0);
-			}
-			
-			return color;
-		}"
-	}
+            // 随机角度 (0 到 2*PI)，在像素空间旋转避免非正方形窗口剪切变形
+            float random_angle = niri_random_seed * 6.2831853;
+            float cos_a = cos(random_angle);
+            float sin_a = sin(random_angle);
 
-    
-    horizontal-view-movement {
-        spring damping-ratio=0.75 stiffness=523 epsilon=0.0001
+            vec2 size = max(size_geo.xy, vec2(1.0));
+            vec2 px = (coords_geo.xy - 0.5) * size;
+            vec2 rotated = vec2(
+                px.x * cos_a - px.y * sin_a,
+                px.x * sin_a + px.y * cos_a
+            );
+
+            // 按旋转后窗口精确包围盒计算条带位置，杜绝四角 delay 越界
+            float half_span_y = 0.5 * (abs(sin_a) * size.x + abs(cos_a) * size.y);
+            float half_span_x = 0.5 * (abs(cos_a) * size.x + abs(sin_a) * size.y);
+            float norm_y = (rotated.y + half_span_y) / max(2.0 * half_span_y, 1.0);
+
+            float ribbon_count = 20.0;
+            float ribbon_index = floor(clamp(norm_y, 0.0, 0.9999) * ribbon_count);
+
+            // 奇偶条带交替从两侧滑入
+            float direction = mod(ribbon_index, 2.0) < 0.5 ? -1.0 : 1.0;
+
+            // 均匀级联延迟 + 每条带独立 ease-out-cubic 丝滑入位
+            float delay = (ribbon_index / (ribbon_count - 1.0)) * 0.40;
+            float rp = clamp((progress - delay) / 0.60, 0.0, 1.0);
+            float inv_rp = 1.0 - rp;
+            float ease = 1.0 - inv_rp * inv_rp * inv_rp;
+
+            rotated.x += (1.0 - ease) * direction * (2.0 * half_span_x + 40.0);
+
+            // 逆旋转回像素空间并转回 UV
+            vec2 px_src = vec2(
+                rotated.x * cos_a + rotated.y * sin_a,
+                -rotated.x * sin_a + rotated.y * cos_a
+            );
+            vec2 sample_uv = px_src / size + 0.5;
+
+            // 同时检查 X 与 Y 边界，并做 1.5px 抗锯齿羽化（解决竖向角度失效）
+            float aa_active = smoothstep(0.0, 0.04, inv_rp);
+            vec2 edge_aa = max((1.5 / size) * aa_active, vec2(0.0001));
+            float mask_x = smoothstep(-edge_aa.x, 0.0, sample_uv.x) * (1.0 - smoothstep(1.0, 1.0 + edge_aa.x, sample_uv.x));
+            float mask_y = smoothstep(-edge_aa.y, 0.0, sample_uv.y) * (1.0 - smoothstep(1.0, 1.0 + edge_aa.y, sample_uv.y));
+            float bounds = mask_x * mask_y;
+            if (bounds <= 0.0001 || rp <= 0.0001) {
+                return vec4(0.0);
+            }
+
+            vec2 clamped_uv = clamp(sample_uv, vec2(0.0), vec2(1.0));
+            vec3 coords_tex = niri_geo_to_tex * vec3(clamped_uv, 1.0);
+            vec4 color = texture2D(niri_tex, coords_tex.xy);
+
+            float fade = smoothstep(0.0, 0.22, rp);
+            return color * (bounds * fade);
+        }
+        "
     }
-    window-movement {
-        spring damping-ratio=0.75 stiffness=523 epsilon=0.0001
-    }
-    // window-resize {
-    //     custom-shader r"
-    //         vec4 resize_color(vec3 coords_curr_geo, vec3 size_curr_geo) {
-    //             vec3 coords_tex_next = niri_geo_to_tex_next * coords_curr_geo;
-    //             vec4 color = texture2D(niri_tex_next, coords_tex_next.st);
-    //             return color;
-    //         }
-    //     "
-    // }
-    config-notification-open-close {
-        spring damping-ratio=0.65 stiffness=923 epsilon=0.001
-    }
-    screenshot-ui-open {
-        duration-ms 200
-        curve "ease-out-quad"
-    }
-    overview-open-close {
-        spring damping-ratio=0.65 stiffness=600 epsilon=0.0001
+
+    window-close {
+        duration-ms 220
+        curve "linear"
+        custom-shader r"
+        vec4 close_color(vec3 coords_geo, vec3 size_geo) {
+            float progress = niri_clamped_progress;
+
+            float random_angle = niri_random_seed * 6.2831853;
+            float cos_a = cos(random_angle);
+            float sin_a = sin(random_angle);
+
+            vec2 size = max(size_geo.xy, vec2(1.0));
+            vec2 px = (coords_geo.xy - 0.5) * size;
+            vec2 rotated = vec2(
+                px.x * cos_a - px.y * sin_a,
+                px.x * sin_a + px.y * cos_a
+            );
+
+            float half_span_y = 0.5 * (abs(sin_a) * size.x + abs(cos_a) * size.y);
+            float half_span_x = 0.5 * (abs(cos_a) * size.x + abs(sin_a) * size.y);
+            float norm_y = (rotated.y + half_span_y) / max(2.0 * half_span_y, 1.0);
+
+            float ribbon_count = 20.0;
+            float ribbon_index = floor(clamp(norm_y, 0.0, 0.9999) * ribbon_count);
+            float direction = mod(ribbon_index, 2.0) < 0.5 ? -1.0 : 1.0;
+
+            // 均匀级联延迟 + 每条带独立 ease-in-cubic 加速滑出
+            float delay = (ribbon_index / (ribbon_count - 1.0)) * 0.40;
+            float rp = clamp((progress - delay) / 0.60, 0.0, 1.0);
+            float ease = rp * rp * rp;
+
+            rotated.x += ease * direction * (2.0 * half_span_x + 40.0);
+
+            vec2 px_src = vec2(
+                rotated.x * cos_a + rotated.y * sin_a,
+                -rotated.x * sin_a + rotated.y * cos_a
+            );
+            vec2 sample_uv = px_src / size + 0.5;
+
+            float aa_active = smoothstep(0.0, 0.04, rp);
+            vec2 edge_aa = max((1.5 / size) * aa_active, vec2(0.0001));
+            float mask_x = smoothstep(-edge_aa.x, 0.0, sample_uv.x) * (1.0 - smoothstep(1.0, 1.0 + edge_aa.x, sample_uv.x));
+            float mask_y = smoothstep(-edge_aa.y, 0.0, sample_uv.y) * (1.0 - smoothstep(1.0, 1.0 + edge_aa.y, sample_uv.y));
+            float bounds = mask_x * mask_y;
+            if (bounds <= 0.0001) {
+                return vec4(0.0);
+            }
+
+            vec2 clamped_uv = clamp(sample_uv, vec2(0.0), vec2(1.0));
+            vec3 coords_tex = niri_geo_to_tex * vec3(clamped_uv, 1.0);
+            vec4 color = texture2D(niri_tex, coords_tex.xy);
+
+            float fade = 1.0 - smoothstep(0.72, 1.0, rp);
+            return color * (bounds * fade);
+        }
+        "
     }
 }

@@ -1,43 +1,26 @@
-# 光标拖尾：闪电 + 电火花，最后叠加 CRT 弯曲/扫描线。
+# 背景水滴涟漪 + 光标闪电/电火花 + CRT 弯曲/扫描线。
 #
-# 需要 kitty >= 0.49 的 custom shaders，以及 kitty.conf 里 cursor_trail 开启。
-# 想让每次按键都出闪电，还需要 cursor_trail_start_threshold 0：kitty 默认会跳过
+# 需要 kitty >= 0.51 的 custom shaders（使用原生 cursor_trail_history_*），
+# 以及 kitty.conf 里 cursor_trail 开启。
+# 想让每次按键都出闪电和火花，还需要 cursor_trail_start_threshold 0：kitty 默认会跳过
 # 1 格这种小幅移动，trail 数据根本不会更新，shader 也就收不到事件。
-#
-# 为什么要分三组：
-#   kitty 只在 trail 动画期间提供 cursor_trail_*，trail 一停就全部清零。
-#   第 1 组把最近两次移动写进 a，第 2 组转存到 persist，
-#   第 3 组从 persist 读出来继续画。存两次是为了快速打字时上一批粒子还能继续飞，
-#   不会每次按键都把粒子重置回光标位置。
 
-textures a persist
+startgroup
+    # 背景水面水滴涟漪：窗口聚焦时丝滑淡入并持续动画，失焦时淡出停绘以省电
+    animation_start os-window-focus-in | user-activity
+    animation_stop os-window-focus-out
+    animation_duration 500
+    animation_reverse yes
+    animation_curve ease-out
+    animation_step 10
+    shaders water-ripples
+endgroup
 
 startgroup
     animation_start cursor-trail-move
-    # 电火花最长 0.90s，这里留一点余量
+    # 电火花最长 0.85s + 时间偏移 0.05s = 0.90s，这里留一点余量
     animation_stop 1000
-    animation_step 16
-    viewport_pos 0 0
-    viewport_size 0.03 0.03
-    var int STAGE = 0
-    shaders smooth-cursor-fireworks
-    output_texture a
-endgroup
-
-startgroup
-    attach
-    animation_step 16
-    viewport_pos 0 0
-    viewport_size 0.03 0.03
-    var int STAGE = 1
-    shaders smooth-cursor-fireworks
-    output_texture persist
-endgroup
-
-startgroup
-    attach
-    animation_step 16
-    var int STAGE = 2
+    animation_step 10
     shaders smooth-cursor-fireworks
 endgroup
 

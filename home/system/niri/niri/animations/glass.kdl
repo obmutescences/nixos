@@ -1,219 +1,220 @@
 animations {
+    window-open {
+        duration-ms 260
+        curve "ease-out-cubic"
+        custom-shader r"
+        float hash22(vec2 p) {
+            vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+            p3 += dot(p3, p3.yzx + 33.33);
+            return fract((p3.x + p3.y) * p3.z);
+        }
 
-	window-open {
-    duration-ms 250 // 稍微给多一点时间让碎片飞行轨迹可见
-    curve "ease-out-expo" // 使用 expo 曲线，让最后的“卡入”动作更干脆有力
-    custom-shader "
-    // 伪随机数生成器
-    float hash22(vec2 p) {
-        vec3 p3  = fract(vec3(p.xyx) * .1031);
-        p3 += dot(p3, p3.yzx + 33.33);
-        return fract((p3.x + p3.y) * p3.z);
-    }
+        vec2 random_dir(vec2 p, float seed) {
+            float h = hash22(p + seed);
+            float a = h * 6.2831853;
+            return vec2(cos(a), sin(a));
+        }
 
-    // 生成随机向量
-    vec2 random_dir(vec2 p, float seed) {
-        float h = hash22(p + seed);
-        float a = h * 6.28318;
-        return vec2(cos(a), sin(a));
-    }
+        vec4 open_color(vec3 coords_geo, vec3 size_geo) {
+            float progress = niri_clamped_progress;
+            float inv = 1.0 - progress;
+            float inv2 = inv * inv;
+            vec2 uv = coords_geo.xy;
 
-    vec4 open_color(vec3 coords_geo, vec3 size_geo) {
-        float progress = niri_clamped_progress;
-        vec2 uv = coords_geo.xy;
-        
-        // --- 配置参数 ---
-        float density = 20.0;      // 碎片密度 (值越大碎片越细碎)
-        float max_distance = 3.2;  // 碎片初始散开的最大距离
-        float rotation_str = 0.5;  // 碎片旋转强度
-        // ----------------
-        
-        // 反转进度：1.0 代表开始(散开)，0.0 代表结束(合成)
-        // 这样我们就可以复用破碎的逻辑，只是方向反了
-        float inv_progress = 1.0 - progress;
-        
-        // 处理长宽比，保证碎片形状正常
-        vec2 aspect = vec2(size_geo.x / size_geo.y, 1.0);
-        vec2 uv_scaled = uv * aspect;
-        
-        vec2 grid_uv = uv_scaled * density;
-        vec2 grid_id = floor(grid_uv);
-        
-        // Voronoi: 寻找归属的碎片中心
-        vec2 closest_id = vec2(0.0);
-        vec2 closest_center = vec2(0.0);
-        float min_dist = 100.0;
-        
-        for (float y = -1.0; y <= 1.0; y++) {
-            for (float x = -1.0; x <= 1.0; x++) {
-                vec2 neighbor = vec2(x, y);
-                vec2 id = grid_id + neighbor;
-                vec2 center = id + vec2(hash22(id + niri_random_seed), hash22(id + niri_random_seed * 2.0));
-                
-                float dist = distance(grid_uv, center);
-                if (dist < min_dist) {
-                    min_dist = dist;
-                    closest_id = id;
-                    closest_center = center;
+            // --- 配置参数 ---
+            float density = 18.0;      // 碎片密度
+            float max_distance = 0.75; // 碎片初始散开距离
+            float rotation_str = 0.65; // 碎片自转强度
+            // ----------------
+
+            vec2 aspect = vec2(size_geo.x / max(size_geo.y, 1.0), 1.0);
+            vec2 grid_uv = uv * aspect * density;
+            vec2 grid_id = floor(grid_uv);
+
+            // Voronoi：记录最近点 (F1) 与次近点 (F2) 以获取精确裂纹边界距离
+            vec2 closest_id = vec2(0.0);
+            vec2 closest_center = vec2(0.0);
+            float min_dist = 100.0;
+            float second_dist = 100.0;
+
+            for (float y = -1.0; y <= 1.0; y += 1.0) {
+                for (float x = -1.0; x <= 1.0; x += 1.0) {
+                    vec2 id = grid_id + vec2(x, y);
+                    vec2 center = id + vec2(
+                        hash22(id + niri_random_seed * 13.7),
+                        hash22(id + niri_random_seed * 29.3 + 5.1)
+                    );
+
+                    float dist = distance(grid_uv, center);
+                    if (dist < min_dist) {
+                        second_dist = min_dist;
+                        min_dist = dist;
+                        closest_id = id;
+                        closest_center = center;
+                    } else if (dist < second_dist) {
+                        second_dist = dist;
+                    }
                 }
             }
+
+            // 碎片间裂纹在汇聚过程中无缝闭合
+            float edge_dist = second_dist - min_dist;
+            float crack_w = inv2 * 0.14;
+            float crack_aa = 0.035 * smoothstep(0.0, 0.06, inv);
+            float shard_mask = crack_aa <= 0.0001
+                ? 1.0
+                : smoothstep(crack_w, crack_w + crack_aa, edge_dist);
+            if (shard_mask <= 0.0001) {
+                return vec4(0.0);
+            }
+
+            // 绕碎片自身中心旋转 + 飞行位移
+            float angle = (hash22(closest_id + 3.7) - 0.5) * rotation_str * inv2;
+            float s = sin(angle);
+            float c = cos(angle);
+            vec2 local_grid = grid_uv - closest_center;
+            vec2 rot_local = vec2(
+                local_grid.x * c - local_grid.y * s,
+                local_grid.x * s + local_grid.y * c
+            );
+            vec2 base_uv = ((closest_center + rot_local) / density) / aspect;
+
+            vec2 dir = random_dir(closest_id, niri_random_seed * 11.3);
+            float speed_var = hash22(closest_id + 1.9) * 0.4 + 0.6;
+            vec2 offset = (dir * max_distance * inv2 * speed_var) / aspect;
+            vec2 sample_uv = base_uv - offset;
+
+            float aa_active = smoothstep(0.0, 0.05, inv);
+            vec2 edge_aa = max((1.5 / max(size_geo.xy, vec2(1.0))) * aa_active, vec2(0.0001));
+            float mask_x = smoothstep(-edge_aa.x, 0.0, sample_uv.x) * (1.0 - smoothstep(1.0, 1.0 + edge_aa.x, sample_uv.x));
+            float mask_y = smoothstep(-edge_aa.y, 0.0, sample_uv.y) * (1.0 - smoothstep(1.0, 1.0 + edge_aa.y, sample_uv.y));
+            float bounds = mask_x * mask_y;
+            if (bounds <= 0.0001) {
+                return vec4(0.0);
+            }
+
+            vec2 clamped_uv = clamp(sample_uv, vec2(0.0), vec2(1.0));
+            vec3 coords_tex = niri_geo_to_tex * vec3(clamped_uv, 1.0);
+            vec4 color = texture2D(niri_tex, coords_tex.xy);
+
+            // 玻璃切面边缘微高光（随合拢柔和消失，预乘安全）
+            float glint = (1.0 - smoothstep(crack_w, crack_w + 0.09, edge_dist)) * inv * 0.28;
+            color.rgb += vec3(0.75, 0.90, 1.0) * glint * color.a;
+
+            float alpha = smoothstep(0.0, 0.18, progress);
+            return color * (alpha * shard_mask * bounds);
         }
-        
-        // 计算偏移量
-        vec2 dir = random_dir(closest_id, niri_random_seed);
-        
-        // 关键逻辑：偏移量随着 progress 增加而减小
-        // 我们让不同的碎片飞行速度稍微不同 (hash22(closest_id) * 0.5 + 0.5)
-        float speed_var = hash22(closest_id) * 0.4 + 0.6;
-        vec2 offset = dir * max_distance * inv_progress * speed_var;
+        "
+    }
 
-        // (可选) 旋转效果: 让碎片一边飞一边转正
-        // 这是一个简化的旋转，围绕当前像素点偏移
-        float angle = (hash22(closest_id) - 0.5) * rotation_str * inv_progress;
-        float s = sin(angle);
-        float c = cos(angle);
-        vec2 rotated_offset = vec2(
-            offset.x * c - offset.y * s,
-            offset.x * s + offset.y * c
-        );
-
-        // 采样位置 = 当前位置 - 偏移量
-        // 因为我们是从结果反推来源，所以当 inv_progress 为 0 时，采样位置就是原位
-        vec2 sample_uv = uv - rotated_offset;
-        
-        // 边界检查：如果碎片原来的位置在屏幕外，则不显示
-        if (sample_uv.x < 0.0 || sample_uv.x > 1.0 || sample_uv.y < 0.0 || sample_uv.y > 1.0) {
-            return vec4(0.0);
+    window-close {
+        duration-ms 320
+        curve "linear"
+        custom-shader r"
+        float hash22(vec2 p) {
+            vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+            p3 += dot(p3, p3.yzx + 33.33);
+            return fract((p3.x + p3.y) * p3.z);
         }
-        
-        vec3 coords_tex = niri_geo_to_tex * vec3(sample_uv, 1.0);
-        vec4 color = texture2D(niri_tex, coords_tex.xy);
-        
-        // 增加一点透明度变化，让远处的碎片稍微透明一点，增加层次感
-        float alpha = smoothstep(0.0, 0.2, progress);
-        
-        return color * alpha;
-    }
-    "
-	}
 
-	window-close {
-    duration-ms 350 // 稍微增加一点时间让碎片下落更自然
-    curve "ease-out-cubic"
-    custom-shader "
-    // 伪随机数生成器
-    float hash22(vec2 p) {
-        vec3 p3  = fract(vec3(p.xyx) * .1031);
-        p3 += dot(p3, p3.yzx + 33.33);
-        return fract((p3.x + p3.y) * p3.z);
-    }
+        vec2 random_dir(vec2 p, float seed) {
+            float h = hash22(p + seed);
+            float a = h * 6.2831853;
+            return vec2(cos(a), sin(a));
+        }
 
-    // 生成随机向量（用于碎片飞散方向）
-    vec2 random_dir(vec2 p, float seed) {
-        float h = hash22(p + seed);
-        float a = h * 6.28318; // 0 到 2PI
-        return vec2(cos(a), sin(a));
-    }
+        vec4 close_color(vec3 coords_geo, vec3 size_geo) {
+            float p = niri_clamped_progress;
+            float p_grav = p * p;
+            float p_exp = 1.0 - (1.0 - p) * (1.0 - p);
+            vec2 uv = coords_geo.xy;
 
-    vec4 close_color(vec3 coords_geo, vec3 size_geo) {
-        float progress = niri_clamped_progress;
-        vec2 uv = coords_geo.xy;
-        
-        // --- 配置参数 ---
-        float density = 30.0;     // 碎片数量密度 (越大碎片越小)
-        float spread_force = 0.9; // 爆炸扩散力度
-        float gravity = 0.5;      // 下落重力
-        float rotation_str = 2.0; // 碎片旋转强度
-        // ----------------
-        
-        // 调整 UV 以适应长宽比，保证碎片不是被拉伸的
-        vec2 aspect = vec2(size_geo.x / size_geo.y, 1.0);
-        vec2 uv_scaled = uv * aspect;
-        
-        vec2 grid_uv = uv_scaled * density;
-        vec2 grid_id = floor(grid_uv);
-        
-        // Voronoi 算法：寻找当前像素属于哪个“碎片”
-        vec2 closest_id = vec2(0.0);
-        vec2 closest_center = vec2(0.0);
-        float min_dist = 100.0;
-        
-        // 搜索 3x3 邻域
-        for (float y = -1.0; y <= 1.0; y++) {
-            for (float x = -1.0; x <= 1.0; x++) {
-                vec2 neighbor = vec2(x, y);
-                vec2 id = grid_id + neighbor;
-                
-                // 每个网格内的随机中心点
-                vec2 center = id + vec2(hash22(id + niri_random_seed), hash22(id + niri_random_seed * 2.0));
-                
-                float dist = distance(grid_uv, center);
-                if (dist < min_dist) {
-                    min_dist = dist;
-                    closest_id = id;
-                    closest_center = center;
+            // --- 配置参数 ---
+            float density = 24.0;     // 碎片数量密度
+            float spread_force = 0.45;// 爆炸扩散力度
+            float gravity = 0.65;     // 下落重力
+            float rotation_str = 1.6; // 碎片自转强度
+            // ----------------
+
+            vec2 aspect = vec2(size_geo.x / max(size_geo.y, 1.0), 1.0);
+            vec2 grid_uv = uv * aspect * density;
+            vec2 grid_id = floor(grid_uv);
+
+            vec2 closest_id = vec2(0.0);
+            vec2 closest_center = vec2(0.0);
+            float min_dist = 100.0;
+            float second_dist = 100.0;
+
+            for (float y = -1.0; y <= 1.0; y += 1.0) {
+                for (float x = -1.0; x <= 1.0; x += 1.0) {
+                    vec2 id = grid_id + vec2(x, y);
+                    vec2 center = id + vec2(
+                        hash22(id + niri_random_seed * 13.7),
+                        hash22(id + niri_random_seed * 29.3 + 5.1)
+                    );
+
+                    float dist = distance(grid_uv, center);
+                    if (dist < min_dist) {
+                        second_dist = min_dist;
+                        min_dist = dist;
+                        closest_id = id;
+                        closest_center = center;
+                    } else if (dist < second_dist) {
+                        second_dist = dist;
+                    }
                 }
             }
-        }
-        
-        // 计算该碎片的运动轨迹
-        // 1. 随机爆炸方向
-        vec2 explode_dir = random_dir(closest_id, niri_random_seed);
-        // 2. 结合重力 (Y轴向下)
-        vec2 offset = explode_dir * spread_force * progress;
-        offset.y += gravity * progress * progress; // 重力加速
-        
-        // 计算采样坐标（当前像素位置 - 碎片位移 = 原始纹理位置）
-        // 简单的位移模拟
-        vec2 sample_uv = uv - offset * 0.5; // *0.5 稍微减缓纹理移动速度，产生透视感
 
-        // (可选) 简单的碎片旋转模拟 - 会增加计算开销，这里使用简化版
-        // 如果需要更复杂的旋转，需要以 closest_center 为轴心旋转 sample_uv
-        
-        // 边界检查：如果采样点跑出了原始窗口范围，就透明
-        if (sample_uv.x < 0.0 || sample_uv.x > 1.0 || sample_uv.y < 0.0 || sample_uv.y > 1.0) {
-            return vec4(0.0);
-        }
-        
-        // 这里有一个特殊的处理：
-        // 为了让碎片之间产生“裂缝”，我们可以比较当前像素位移后的位置
-        // 如果只是简单位移，画面会看起来像是在平移。
-        // 为了增加破碎感，我们根据碎片ID稍微扰动一下采样的位置，让图像错位。
-        sample_uv += (hash22(closest_id) - 0.5) * 0.05 * progress;
+            // 玻璃碎裂裂纹自然张开
+            float edge_dist = second_dist - min_dist;
+            float crack_w = p * 0.16;
+            float crack_aa = 0.035 * smoothstep(0.0, 0.04, p);
+            float shard_mask = crack_aa <= 0.0001
+                ? 1.0
+                : smoothstep(crack_w, crack_w + crack_aa, edge_dist);
+            if (shard_mask <= 0.0001) {
+                return vec4(0.0);
+            }
 
-        vec3 coords_tex = niri_geo_to_tex * vec3(sample_uv, 1.0);
-        vec4 color = texture2D(niri_tex, coords_tex.xy);
-        
-        // 随着进度淡出，避免最后残留硬边
-        return color * (1.0 - smoothstep(0.8, 1.0, progress));
-    }
-    "
-	}
-		
-    
-    horizontal-view-movement {
-        spring damping-ratio=0.75 stiffness=523 epsilon=0.0001
-    }
-    window-movement {
-        spring damping-ratio=0.75 stiffness=523 epsilon=0.0001
-    }
-    // window-resize {
-    //     custom-shader r"
-    //         vec4 resize_color(vec3 coords_curr_geo, vec3 size_curr_geo) {
-    //             vec3 coords_tex_next = niri_geo_to_tex_next * coords_curr_geo;
-    //             vec4 color = texture2D(niri_tex_next, coords_tex_next.st);
-    //             return color;
-    //         }
-    //     "
-    // }
-    config-notification-open-close {
-        spring damping-ratio=0.65 stiffness=923 epsilon=0.001
-    }
-    screenshot-ui-open {
-        duration-ms 200
-        curve "ease-out-quad"
-    }
-    overview-open-close {
-        spring damping-ratio=0.65 stiffness=600 epsilon=0.0001
+            // 绕碎片自身中心旋转
+            float angle = (hash22(closest_id + 3.7) - 0.5) * rotation_str * p_grav;
+            float s = sin(angle);
+            float c = cos(angle);
+            vec2 local_grid = grid_uv - closest_center;
+            vec2 rot_local = vec2(
+                local_grid.x * c - local_grid.y * s,
+                local_grid.x * s + local_grid.y * c
+            );
+            vec2 base_uv = ((closest_center + rot_local) / density) / aspect;
+
+            // 爆炸扩散 + 自然重力加速下落 + 碎片微错位（在越界检查前完成）
+            vec2 explode_dir = random_dir(closest_id, niri_random_seed * 11.3);
+            vec2 offset = (explode_dir * spread_force * p_exp) / aspect;
+            offset.y += gravity * p_grav;
+            vec2 jitter = (vec2(hash22(closest_id + 1.3), hash22(closest_id + 7.1)) - 0.5) * 0.03 * p;
+            vec2 sample_uv = base_uv - offset + jitter;
+
+            float aa_active = smoothstep(0.0, 0.05, p);
+            vec2 edge_aa = max((1.5 / max(size_geo.xy, vec2(1.0))) * aa_active, vec2(0.0001));
+            float mask_x = smoothstep(-edge_aa.x, 0.0, sample_uv.x) * (1.0 - smoothstep(1.0, 1.0 + edge_aa.x, sample_uv.x));
+            float mask_y = smoothstep(-edge_aa.y, 0.0, sample_uv.y) * (1.0 - smoothstep(1.0, 1.0 + edge_aa.y, sample_uv.y));
+            float bounds = mask_x * mask_y;
+            if (bounds <= 0.0001) {
+                return vec4(0.0);
+            }
+
+            vec2 clamped_uv = clamp(sample_uv, vec2(0.0), vec2(1.0));
+            vec3 coords_tex = niri_geo_to_tex * vec3(clamped_uv, 1.0);
+            vec4 color = texture2D(niri_tex, coords_tex.xy);
+
+            // 碎裂瞬间玻璃切面微反光（预乘安全）
+            float glint_env = smoothstep(0.0, 0.12, p) * (1.0 - smoothstep(0.55, 1.0, p));
+            float glint = (1.0 - smoothstep(crack_w, crack_w + 0.09, edge_dist)) * glint_env * 0.30;
+            color.rgb += vec3(0.75, 0.90, 1.0) * glint * color.a;
+
+            float fade = 1.0 - smoothstep(0.65, 1.0, p);
+            return color * (fade * shard_mask * bounds);
+        }
+        "
     }
 }

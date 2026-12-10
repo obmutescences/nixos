@@ -1,0 +1,180 @@
+// AI Preset 4: Prismatic Warp Portal
+// 棱镜光门折跃：虹彩棱镜光环由中心展开/向中心坍缩，伴随光学透镜折射与边缘 RGB 棱镜色散
+
+animations {
+    window-open {
+        duration-ms 260
+        curve "ease-out-cubic"
+        custom-shader r"
+            float sd_rounded_box(vec2 p, vec2 b, float r) {
+                vec2 q = abs(p) - b + vec2(r);
+                return length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - r;
+            }
+
+            vec4 sample_geo_aa(vec2 geo_uv, vec2 edge_aa) {
+                float mx = smoothstep(-edge_aa.x, 0.0, geo_uv.x) * (1.0 - smoothstep(1.0, 1.0 + edge_aa.x, geo_uv.x));
+                float my = smoothstep(-edge_aa.y, 0.0, geo_uv.y) * (1.0 - smoothstep(1.0, 1.0 + edge_aa.y, geo_uv.y));
+                float b = mx * my;
+                if (b <= 0.0001) {
+                    return vec4(0.0);
+                }
+                vec2 clamped = clamp(geo_uv, vec2(0.0), vec2(1.0));
+                vec3 tc = niri_geo_to_tex * vec3(clamped, 1.0);
+                return texture2D(niri_tex, tc.st) * b;
+            }
+
+            vec4 open_color(vec3 coords_geo, vec3 size_geo) {
+                if (coords_geo.x < -0.15 || coords_geo.x > 1.15 ||
+                    coords_geo.y < -0.15 || coords_geo.y > 1.15) {
+                    return vec4(0.0);
+                }
+
+                float portal_p = niri_clamped_progress;
+                float inv = 1.0 - portal_p;
+                vec2 uv = coords_geo.xy;
+                vec2 size = max(size_geo.xy, vec2(1.0));
+                vec2 aspect = vec2(size.x / size.y, 1.0);
+
+                // 光门轮廓从中心圆润晶核平滑过渡为完整圆角矩形，避免与窗口四角割裂
+                vec2 half_win = vec2(0.5) * aspect;
+                vec2 b = mix(vec2(0.015), half_win * 1.18, portal_p);
+                float r = mix(min(b.x, b.y), 0.02, smoothstep(0.35, 0.95, portal_p));
+
+                vec2 delta = (uv - 0.5) * aspect;
+                float dist = length(delta);
+                vec2 rdir = delta / max(dist, 0.0001);
+                float c_smooth = smoothstep(0.0, 0.04, dist);
+
+                float sd = sd_rounded_box(delta, b, r);
+
+                // 光环包络：首尾为 0，中段明亮锐利
+                float rim_env = smoothstep(0.0, 0.12, portal_p) * (1.0 - smoothstep(0.80, 1.0, portal_p));
+                float rim_zone = exp(-abs(sd) * 18.0) * rim_env;
+
+                // 门内轻微透镜缩放 + 沿光门边缘的光学折射与 RGB 棱镜色散
+                float zoom = mix(0.76, 1.0, smoothstep(0.0, 0.88, portal_p));
+                vec2 warped_uv = 0.5 + (uv - 0.5) / zoom - (rdir / aspect) * (rim_zone * 0.065 * c_smooth);
+
+                float inside = (1.0 - smoothstep(-0.016, 0.016, sd)) * smoothstep(0.0, 0.08, portal_p);
+                vec4 win_col = vec4(0.0);
+                if (inside > 0.0001) {
+                    vec2 edge_aa = max((1.5 / size) * smoothstep(0.0, 0.05, inv), vec2(0.0001));
+                    vec2 disp = (rdir / aspect) * (rim_zone * 0.032 * c_smooth);
+                    vec4 sr = sample_geo_aa(warped_uv + disp, edge_aa);
+                    vec4 sg = sample_geo_aa(warped_uv, edge_aa);
+                    vec4 sb = sample_geo_aa(warped_uv - disp, edge_aa);
+                    win_col = vec4(sr.r, sg.g, sb.b, max(max(sr.a, sg.a), sb.a)) * inside;
+                }
+
+                // 虹彩流动棱镜光环（青 -> 紫 -> 玫红 -> 金）
+                float angle = dist > 0.0001 ? atan(delta.y, delta.x) : 0.0;
+                float phase = angle * 2.0 + portal_p * 6.0 + niri_random_seed * 6.2831853;
+                vec3 prism_col = 0.55 + 0.45 * cos(phase + vec3(0.0, 2.094395, 4.188790));
+
+                float core_ring = exp(-sd * sd * 2400.0) * rim_env;
+                float soft_halo = exp(-abs(sd) * 24.0) * rim_env * 0.55;
+
+                // 窗口外部柔和衰减，避免扩展边界截断光晕
+                float outer_win = 1.0 - smoothstep(0.50, 0.62, max(abs(uv.x - 0.5), abs(uv.y - 0.5)));
+                float glow_mask = mix(outer_win, 1.0, inside);
+
+                vec3 ring_rgb = mix(prism_col, vec3(0.95, 0.98, 1.0), core_ring * 0.65)
+                              * (core_ring * 1.15 + soft_halo) * glow_mask;
+                float ring_a = clamp((core_ring * 0.90 + soft_halo * 0.45) * glow_mask, 0.0, 1.0);
+
+                vec4 out_col = win_col;
+                out_col.rgb += ring_rgb;
+                out_col.a = min(1.0, out_col.a + ring_a);
+                return out_col;
+            }
+        "
+    }
+
+    window-close {
+        duration-ms 230
+        curve "linear"
+        custom-shader r"
+            float sd_rounded_box(vec2 p, vec2 b, float r) {
+                vec2 q = abs(p) - b + vec2(r);
+                return length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - r;
+            }
+
+            vec4 sample_geo_aa(vec2 geo_uv, vec2 edge_aa) {
+                float mx = smoothstep(-edge_aa.x, 0.0, geo_uv.x) * (1.0 - smoothstep(1.0, 1.0 + edge_aa.x, geo_uv.x));
+                float my = smoothstep(-edge_aa.y, 0.0, geo_uv.y) * (1.0 - smoothstep(1.0, 1.0 + edge_aa.y, geo_uv.y));
+                float b = mx * my;
+                if (b <= 0.0001) {
+                    return vec4(0.0);
+                }
+                vec2 clamped = clamp(geo_uv, vec2(0.0), vec2(1.0));
+                vec3 tc = niri_geo_to_tex * vec3(clamped, 1.0);
+                return texture2D(niri_tex, tc.st) * b;
+            }
+
+            vec4 close_color(vec3 coords_geo, vec3 size_geo) {
+                if (coords_geo.x < -0.15 || coords_geo.x > 1.15 ||
+                    coords_geo.y < -0.15 || coords_geo.y > 1.15) {
+                    return vec4(0.0);
+                }
+
+                float p = niri_clamped_progress;
+                float portal_p = 1.0 - p * p;
+                vec2 uv = coords_geo.xy;
+                vec2 size = max(size_geo.xy, vec2(1.0));
+                vec2 aspect = vec2(size.x / size.y, 1.0);
+
+                vec2 half_win = vec2(0.5) * aspect;
+                vec2 b = mix(vec2(0.015), half_win * 1.18, portal_p);
+                float r = mix(min(b.x, b.y), 0.02, smoothstep(0.35, 0.95, portal_p));
+
+                vec2 delta = (uv - 0.5) * aspect;
+                float dist = length(delta);
+                vec2 rdir = delta / max(dist, 0.0001);
+                float c_smooth = smoothstep(0.0, 0.04, dist);
+
+                float sd = sd_rounded_box(delta, b, r);
+
+                float rim_env = smoothstep(0.0, 0.14, p) * (1.0 - smoothstep(0.86, 1.0, p));
+                float rim_zone = exp(-abs(sd) * 18.0) * rim_env;
+
+                float zoom = mix(0.76, 1.0, smoothstep(0.0, 0.88, portal_p));
+                vec2 warped_uv = 0.5 + (uv - 0.5) / zoom - (rdir / aspect) * (rim_zone * 0.065 * c_smooth);
+
+                float inside = (1.0 - smoothstep(-0.016, 0.016, sd)) * (1.0 - smoothstep(0.88, 1.0, p));
+                vec4 win_col = vec4(0.0);
+                if (inside > 0.0001) {
+                    vec2 edge_aa = max((1.5 / size) * smoothstep(0.0, 0.05, p), vec2(0.0001));
+                    vec2 disp = (rdir / aspect) * (rim_zone * 0.032 * c_smooth);
+                    vec4 sr = sample_geo_aa(warped_uv + disp, edge_aa);
+                    vec4 sg = sample_geo_aa(warped_uv, edge_aa);
+                    vec4 sb = sample_geo_aa(warped_uv - disp, edge_aa);
+                    win_col = vec4(sr.r, sg.g, sb.b, max(max(sr.a, sg.a), sb.a)) * inside;
+                }
+
+                float angle = dist > 0.0001 ? atan(delta.y, delta.x) : 0.0;
+                float phase = angle * 2.0 - p * 6.0 + niri_random_seed * 6.2831853;
+                vec3 prism_col = 0.55 + 0.45 * cos(phase + vec3(0.0, 2.094395, 4.188790));
+
+                float core_ring = exp(-sd * sd * 2400.0) * rim_env;
+                float soft_halo = exp(-abs(sd) * 24.0) * rim_env * 0.55;
+
+                // 坍缩终点的晶钻中心微闪
+                float flash_env = smoothstep(0.76, 0.90, p) * (1.0 - smoothstep(0.90, 1.0, p));
+                float core_flash = exp(-dist * dist * 500.0) * flash_env;
+
+                float outer_win = 1.0 - smoothstep(0.50, 0.62, max(abs(uv.x - 0.5), abs(uv.y - 0.5)));
+                float glow_mask = mix(outer_win, 1.0, inside);
+
+                vec3 ring_rgb = mix(prism_col, vec3(0.95, 0.98, 1.0), core_ring * 0.65)
+                              * (core_ring * 1.15 + soft_halo) * glow_mask
+                              + vec3(0.88, 0.96, 1.0) * core_flash * 1.15;
+                float ring_a = clamp((core_ring * 0.90 + soft_halo * 0.45) * glow_mask + core_flash * 0.85, 0.0, 1.0);
+
+                vec4 out_col = win_col;
+                out_col.rgb += ring_rgb;
+                out_col.a = min(1.0, out_col.a + ring_a);
+                return out_col;
+            }
+        "
+    }
+}

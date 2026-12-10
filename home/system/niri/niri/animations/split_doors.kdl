@@ -1,0 +1,174 @@
+// AI Preset 9: 3D Bi-Parting Blast Doors
+// 3D 双开科幻闸门：窗口沿中轴对称分为左右双翼，绕外侧铰链做真实 3D 立体开合 + 中缝锁定光束
+
+animations {
+    window-open {
+        duration-ms 260
+        curve "linear"
+        custom-shader r"
+            vec4 open_color(vec3 coords_geo, vec3 size_geo) {
+                if (coords_geo.x < -0.25 || coords_geo.x > 1.25 ||
+                    coords_geo.y < -0.18 || coords_geo.y > 1.18) {
+                    return vec4(0.0);
+                }
+
+                float p = niri_clamped_progress;
+                float inv = 1.0 - p;
+                float ease = 1.0 - inv * inv * inv;
+                float move = 1.0 - ease;
+
+                vec2 uv = coords_geo.xy;
+                vec2 size = max(size_geo.xy, vec2(1.0));
+                float half_w = size.x * 0.5;
+
+                // 左右对称双翼，各自绕外侧门轴旋转合拢
+                float side = uv.x < 0.5 ? -1.0 : 1.0;
+                float slide_px = size.x * 0.14 * move;
+                float d_scr = side < 0.0
+                    ? (uv.x * size.x + slide_px)
+                    : ((1.0 - uv.x) * size.x + slide_px);
+
+                if (d_scr < -2.0) {
+                    return vec4(0.0);
+                }
+
+                float theta = move * 1.32;
+                float ct = cos(theta);
+                float st = sin(theta);
+                float D = max(max(size.x, size.y) * 1.65, 900.0);
+
+                float denom = D * ct - d_scr * st;
+                if (denom <= 0.001) {
+                    return vec4(0.0);
+                }
+
+                float d_src = (d_scr * D) / denom;
+                float y_scr = (uv.y - 0.5) * size.y;
+                float y_src = (y_scr * D * ct) / denom;
+
+                float local_u = d_src / max(half_w, 1.0);
+                float sample_v = y_src / size.y + 0.5;
+
+                float aa_active = smoothstep(0.0, 0.04, move);
+                float aa_u = max((1.5 / max(half_w, 1.0)) * aa_active, 0.0001);
+                float aa_v = max((1.5 / size.y) * aa_active, 0.0001);
+
+                float mu = smoothstep(-aa_u, 0.0, local_u) * (1.0 - smoothstep(1.0, 1.0 + aa_u, local_u));
+                float mv = smoothstep(-aa_v, 0.0, sample_v) * (1.0 - smoothstep(1.0, 1.0 + aa_v, sample_v));
+                float bounds = mu * mv;
+
+                vec4 win_col = vec4(0.0);
+                if (bounds > 0.0001) {
+                    float cl_u = clamp(local_u, 0.0, 1.0);
+                    float sample_u = side < 0.0 ? (cl_u * 0.5) : (1.0 - cl_u * 0.5);
+                    vec2 sample_uv = vec2(sample_u, clamp(sample_v, 0.0, 1.0));
+                    vec3 tc = niri_geo_to_tex * vec3(sample_uv, 1.0);
+                    win_col = texture2D(niri_tex, tc.st);
+
+                    // 3D 立体阴影 + 门扇内侧切边微高光
+                    float shade = 0.54 + 0.46 * ct;
+                    float edge_glint = smoothstep(0.94, 1.0, cl_u) * move * 0.32;
+                    win_col.rgb = win_col.rgb * shade + vec3(0.70, 0.92, 1.0) * edge_glint * win_col.a;
+
+                    float fade = smoothstep(0.0, 0.20, p);
+                    win_col *= (bounds * fade);
+                }
+
+                // 双翼严丝合拢瞬间的垂直锁定微光（随即柔隐）
+                float lock_env = smoothstep(0.68, 0.86, p) * (1.0 - smoothstep(0.86, 1.0, p));
+                if (lock_env > 0.001) {
+                    float dx = (uv.x - 0.5) * size.x;
+                    float seam_y = smoothstep(0.0, 0.06, uv.y) * (1.0 - smoothstep(0.94, 1.0, uv.y));
+                    float seam = exp(-dx * dx * 0.14) * seam_y * lock_env;
+                    win_col.rgb += vec3(0.75, 0.95, 1.0) * seam * 0.72;
+                    win_col.a = min(1.0, win_col.a + seam * 0.45);
+                }
+
+                return win_col;
+            }
+        "
+    }
+
+    window-close {
+        duration-ms 240
+        curve "linear"
+        custom-shader r"
+            vec4 close_color(vec3 coords_geo, vec3 size_geo) {
+                if (coords_geo.x < -0.25 || coords_geo.x > 1.25 ||
+                    coords_geo.y < -0.18 || coords_geo.y > 1.18) {
+                    return vec4(0.0);
+                }
+
+                float p = niri_clamped_progress;
+                float move = p * p * (3.0 - 2.0 * p);
+
+                vec2 uv = coords_geo.xy;
+                vec2 size = max(size_geo.xy, vec2(1.0));
+                float half_w = size.x * 0.5;
+
+                float side = uv.x < 0.5 ? -1.0 : 1.0;
+                float slide_px = size.x * 0.14 * move;
+                float d_scr = side < 0.0
+                    ? (uv.x * size.x + slide_px)
+                    : ((1.0 - uv.x) * size.x + slide_px);
+
+                if (d_scr < -2.0) {
+                    return vec4(0.0);
+                }
+
+                float theta = move * 1.32;
+                float ct = cos(theta);
+                float st = sin(theta);
+                float D = max(max(size.x, size.y) * 1.65, 900.0);
+
+                float denom = D * ct - d_scr * st;
+                if (denom <= 0.001) {
+                    return vec4(0.0);
+                }
+
+                float d_src = (d_scr * D) / denom;
+                float y_scr = (uv.y - 0.5) * size.y;
+                float y_src = (y_scr * D * ct) / denom;
+
+                float local_u = d_src / max(half_w, 1.0);
+                float sample_v = y_src / size.y + 0.5;
+
+                float aa_active = smoothstep(0.0, 0.04, move);
+                float aa_u = max((1.5 / max(half_w, 1.0)) * aa_active, 0.0001);
+                float aa_v = max((1.5 / size.y) * aa_active, 0.0001);
+
+                float mu = smoothstep(-aa_u, 0.0, local_u) * (1.0 - smoothstep(1.0, 1.0 + aa_u, local_u));
+                float mv = smoothstep(-aa_v, 0.0, sample_v) * (1.0 - smoothstep(1.0, 1.0 + aa_v, sample_v));
+                float bounds = mu * mv;
+
+                vec4 win_col = vec4(0.0);
+                if (bounds > 0.0001) {
+                    float cl_u = clamp(local_u, 0.0, 1.0);
+                    float sample_u = side < 0.0 ? (cl_u * 0.5) : (1.0 - cl_u * 0.5);
+                    vec2 sample_uv = vec2(sample_u, clamp(sample_v, 0.0, 1.0));
+                    vec3 tc = niri_geo_to_tex * vec3(sample_uv, 1.0);
+                    win_col = texture2D(niri_tex, tc.st);
+
+                    float shade = 0.54 + 0.46 * ct;
+                    float edge_glint = smoothstep(0.94, 1.0, cl_u) * move * 0.32;
+                    win_col.rgb = win_col.rgb * shade + vec3(0.70, 0.92, 1.0) * edge_glint * win_col.a;
+
+                    float fade = 1.0 - smoothstep(0.72, 1.0, p);
+                    win_col *= (bounds * fade);
+                }
+
+                // 开启分裂瞬间的垂直解离亮线
+                float split_env = smoothstep(0.0, 0.12, p) * (1.0 - smoothstep(0.14, 0.36, p));
+                if (split_env > 0.001) {
+                    float dx = (uv.x - 0.5) * size.x;
+                    float seam_y = smoothstep(0.0, 0.06, uv.y) * (1.0 - smoothstep(0.94, 1.0, uv.y));
+                    float seam = exp(-dx * dx * 0.14) * seam_y * split_env;
+                    win_col.rgb += vec3(0.75, 0.95, 1.0) * seam * 0.72;
+                    win_col.a = min(1.0, win_col.a + seam * 0.45);
+                }
+
+                return win_col;
+            }
+        "
+    }
+}

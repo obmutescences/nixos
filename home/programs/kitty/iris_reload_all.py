@@ -244,17 +244,22 @@ class NiriAnimationSwitcher:
             'include "./animations_config/glass.kdl"',
             'include "./animations_config/blackhole.kdl"',
             'include "./animations_config/pixel-drift.kdl"',
-            'include "./animations_config/liquid-flow.kdl"',
-            'include "./animations_config/quantum-ripple.kdl"',
             'include "./animations_config/burn-ashes.kdl"',
             'include "./animations_config/roll-drop.kdl"',
             'include "./animations_config/glitch.kdl"',
-            'include "./animations_config/smoke.kdl"',
             'include "./animations_config/throw.kdl"',
             'include "./animations_config/withstar.kdl"',
             'include "./animations_config/fold-window.kdl"',
             'include "./animations_config/dither-glitch.kdl"',
             'include "./animations_config/incinerate.kdl"',
+            'include "./animations_config/card_flip.kdl"',
+            'include "./animations_config/crt_tv.kdl"',
+            'include "./animations_config/elastic_gel.kdl"',
+            'include "./animations_config/laser_scan.kdl"',
+            'include "./animations_config/origami_blinds.kdl"',
+            'include "./animations_config/page_curl.kdl"',
+            'include "./animations_config/prism_portal.kdl"',
+            'include "./animations_config/split_doors.kdl"',
         ]
 
     def _next_index(self):
@@ -1274,7 +1279,9 @@ class NoctaliaTemplateSyncer:
             theme = json.loads(theme_path.read_text(encoding="utf-8"))
             conf = json.loads(conf_path.read_text(encoding="utf-8"))
         except OSError as e:
-            print(f"警告: 读 {conf_path} 失败, 跳过 fastfetch 合并: {e}", file=sys.stderr)
+            print(
+                f"警告: 读 {conf_path} 失败, 跳过 fastfetch 合并: {e}", file=sys.stderr
+            )
             return -1
         except ValueError as e:
             print(
@@ -1283,7 +1290,9 @@ class NoctaliaTemplateSyncer:
             )
             return -1
         if not isinstance(theme, dict) or not isinstance(conf, dict):
-            print(f"警告: {conf_path} 顶层不是对象, 跳过 fastfetch 合并", file=sys.stderr)
+            print(
+                f"警告: {conf_path} 顶层不是对象, 跳过 fastfetch 合并", file=sys.stderr
+            )
             return -1
 
         patch = {}
@@ -1365,7 +1374,9 @@ class NoctaliaTemplateSyncer:
         只比对 kdeglobals 里确实存在的键 (如 [General] Name 不会写进 kdeglobals)。
         """
         try:
-            conf = cls._parse_kv((Path.home() / ".config/kdeglobals").read_text(encoding="utf-8"))
+            conf = cls._parse_kv(
+                (Path.home() / ".config/kdeglobals").read_text(encoding="utf-8")
+            )
             scheme = cls._parse_kv(scheme_path.read_text(encoding="utf-8"))
         except OSError:
             return True
@@ -1411,8 +1422,10 @@ class NoctaliaTemplateSyncer:
                 check=False,
             )
         except OSError as e:
-            print(f"警告: 调用 plasma-apply-colorscheme 失败, 跳过 KDE 配色选中: {e}",
-                  file=sys.stderr)
+            print(
+                f"警告: 调用 plasma-apply-colorscheme 失败, 跳过 KDE 配色选中: {e}",
+                file=sys.stderr,
+            )
             return None
         if proc.returncode != 0:
             print(
@@ -1526,11 +1539,13 @@ class FluentIconSyncer:
         def sub(match):
             r, g, b = (int(match.group(0)[i : i + 2], 16) for i in (1, 3, 5))
             hue, lum, sat = colorsys.rgb_to_hls(r / 255, g / 255, b / 255)
-            if not (sat >= cls.BLUE_S_MIN and cls.BLUE_H_MIN <= hue * 360 <= cls.BLUE_H_MAX):
+            if not (
+                sat >= cls.BLUE_S_MIN and cls.BLUE_H_MIN <= hue * 360 <= cls.BLUE_H_MAX
+            ):
                 return match.group(0)
             lum = min(max(lum, cls.L_MIN), cls.L_MAX)
             nr, ng, nb = colorsys.hls_to_rgb(th, lum, ts)
-            return "#{:02x}{:02x}{:02x}".format(round(nr * 255), round(ng * 255), round(nb * 255))
+            return f"#{round(nr * 255):02x}{round(ng * 255):02x}{round(nb * 255):02x}"
 
         return cls.HEX6.sub(sub, text)
 
@@ -1540,11 +1555,17 @@ class FluentIconSyncer:
             return False
         target = pick_role(palette, [self.ROLE])
         if target is None:
-            print(f"警告: {self.palette.name} 缺少角色 {self.ROLE}, 跳过图标改色", file=sys.stderr)
+            print(
+                f"警告: {self.palette.name} 缺少角色 {self.ROLE}, 跳过图标改色",
+                file=sys.stderr,
+            )
             return False
         src = self._store_theme()
         if src is None:
-            print(f"警告: nix store 里找不到 {self.THEME} 图标主题, 跳过图标改色", file=sys.stderr)
+            print(
+                f"警告: nix store 里找不到 {self.THEME} 图标主题, 跳过图标改色",
+                file=sys.stderr,
+            )
             return False
 
         marker = self.STATE
@@ -1667,8 +1688,8 @@ def main(argv=None):
     if args.icons or run_all:
         FluentIconSyncer().sync()
 
-    # if args.look or run_all:
-    #     LookThemeSyncer(theme, restart=not args.no_restart).run()
+    if args.look or run_all:
+        LookThemeSyncer(theme, restart=not args.no_restart).run()
 
     return 0
 

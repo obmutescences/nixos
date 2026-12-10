@@ -1,0 +1,210 @@
+// AI Preset 2: Realistic 3D Page Curl / Unroll
+// 3D 卷纸翻页：精确圆柱卷曲逆映射 + 翻页纸背光影 + 柔和曲面投影，开窗展平、关窗卷起翻走
+
+animations {
+    window-open {
+        duration-ms 280
+        curve "linear"
+        custom-shader r"
+            vec2 map_s_to_uv(vec2 u, vec2 n, float s_scr, float s_target, vec2 aspect) {
+                vec2 u_src = u + n * (s_target - s_scr);
+                return u_src / aspect + 0.5;
+            }
+
+            float rect_aa(vec2 uv, vec2 edge_aa) {
+                float mx = smoothstep(-edge_aa.x, 0.0, uv.x) * (1.0 - smoothstep(1.0, 1.0 + edge_aa.x, uv.x));
+                float my = smoothstep(-edge_aa.y, 0.0, uv.y) * (1.0 - smoothstep(1.0, 1.0 + edge_aa.y, uv.y));
+                return mx * my;
+            }
+
+            vec4 sample_page(vec2 uv, vec2 edge_aa) {
+                float b = rect_aa(uv, edge_aa);
+                if (b <= 0.0001) {
+                    return vec4(0.0);
+                }
+                vec2 clamped = clamp(uv, vec2(0.0), vec2(1.0));
+                vec3 tc = niri_geo_to_tex * vec3(clamped, 1.0);
+                return texture2D(niri_tex, tc.st) * b;
+            }
+
+            vec4 open_color(vec3 coords_geo, vec3 size_geo) {
+                if (coords_geo.x < -0.65 || coords_geo.x > 1.65 ||
+                    coords_geo.y < -0.65 || coords_geo.y > 1.65) {
+                    return vec4(0.0);
+                }
+
+                float p = niri_clamped_progress;
+                // 五次平滑曲线反演：curl_p 从 1.0 (卷起) 平滑展平到 0.0 (完全展开)
+                float e = p * p * p * (p * (p * 6.0 - 15.0) + 10.0);
+                float curl_p = 1.0 - e;
+
+                vec2 size = max(size_geo.xy, vec2(1.0));
+                vec2 aspect = vec2(size.x / size.y, 1.0);
+                vec2 u = (coords_geo.xy - 0.5) * aspect;
+
+                // 沿右下角 -> 左上角斜向翻卷的单位法向（0.8^2 + 0.6^2 = 1.0）
+                vec2 n = vec2(-0.80, -0.60);
+                float H = 0.5 * (abs(n.x) * aspect.x + abs(n.y) * aspect.y);
+                float R = 0.15 * H;
+
+                float s_scr = dot(u, n);
+                float c = mix(-H - 0.01, H + R + 0.02, curl_p);
+                float d = s_scr - c;
+
+                float aa_active = smoothstep(0.0, 0.04, curl_p);
+                vec2 edge_aa = max((1.5 / size) * aa_active, vec2(0.0001));
+                float px_d = max((1.5 / size.y) * aa_active, 0.0001);
+
+                float flap_fade = 1.0 - smoothstep(0.72, 1.0, curl_p);
+                float curl_active = smoothstep(0.0, 0.08, curl_p) * flap_fade;
+
+                // 区域 1：卷折线前方（平铺页面 + 上方翻折纸背与曲面投影）
+                if (d >= 0.0) {
+                    vec4 front_col = sample_page(coords_geo.xy, edge_aa);
+
+                    float s_back = c - 3.1415926 * R - d;
+                    vec2 uv_back = map_s_to_uv(u, n, s_scr, s_back, aspect);
+                    vec4 back_tex = sample_page(uv_back, edge_aa);
+
+                    float flap_shadow_mask = rect_aa(uv_back, vec2(0.10));
+                    float sh = exp(-d / max(R * 1.15, 0.001)) * 0.40 * curl_active * flap_shadow_mask;
+                    front_col.rgb *= (1.0 - sh);
+
+                    // 纸背色与明暗在 d=0 处与圆柱面精确 C0 连续
+                    vec3 paper_rgb = mix(back_tex.rgb, vec3(0.89, 0.91, 0.95) * back_tex.a, 0.60);
+                    float back_shade = mix(0.82, 1.0, smoothstep(0.0, R * 1.4, d));
+                    vec4 back_col = vec4(paper_rgb * back_shade, back_tex.a) * flap_fade;
+
+                    return back_col + front_col * (1.0 - back_col.a);
+                }
+
+                // 区域 2：3D 圆柱卷曲本体（背面高光上层 + 正面弯折下层无缝相接）
+                if (d >= -R - px_d) {
+                    float cyl_edge = smoothstep(-R - px_d, -R, d);
+                    float ratio = clamp(-d / R, 0.0, 1.0);
+                    float alpha = asin(ratio);
+
+                    float s_top = c - R * (3.1415926 - alpha);
+                    vec2 uv_top = map_s_to_uv(u, n, s_scr, s_top, aspect);
+                    vec4 top_tex = sample_page(uv_top, edge_aa);
+
+                    vec3 top_paper = mix(top_tex.rgb, vec3(0.89, 0.91, 0.95) * top_tex.a, 0.60);
+                    float cyl_light = 0.82 + 0.24 * sin(alpha * 1.6);
+                    vec4 top_col = vec4(top_paper * cyl_light, top_tex.a) * flap_fade;
+
+                    float s_bot = c - R * alpha;
+                    vec2 uv_bot = map_s_to_uv(u, n, s_scr, s_bot, aspect);
+                    vec4 bot_tex = sample_page(uv_bot, edge_aa);
+                    float flap_shadow_mask = rect_aa(uv_top, vec2(0.10));
+                    float base_shade = 1.0 - 0.40 * curl_active * flap_shadow_mask;
+                    float bot_shade = mix(base_shade, 0.66, ratio);
+                    vec4 bot_col = vec4(bot_tex.rgb * bot_shade, bot_tex.a);
+
+                    return (top_col + bot_col * (1.0 - top_col.a)) * cyl_edge;
+                }
+
+                return vec4(0.0);
+            }
+        "
+    }
+
+    window-close {
+        duration-ms 280
+        curve "linear"
+        custom-shader r"
+            vec2 map_s_to_uv(vec2 u, vec2 n, float s_scr, float s_target, vec2 aspect) {
+                vec2 u_src = u + n * (s_target - s_scr);
+                return u_src / aspect + 0.5;
+            }
+
+            float rect_aa(vec2 uv, vec2 edge_aa) {
+                float mx = smoothstep(-edge_aa.x, 0.0, uv.x) * (1.0 - smoothstep(1.0, 1.0 + edge_aa.x, uv.x));
+                float my = smoothstep(-edge_aa.y, 0.0, uv.y) * (1.0 - smoothstep(1.0, 1.0 + edge_aa.y, uv.y));
+                return mx * my;
+            }
+
+            vec4 sample_page(vec2 uv, vec2 edge_aa) {
+                float b = rect_aa(uv, edge_aa);
+                if (b <= 0.0001) {
+                    return vec4(0.0);
+                }
+                vec2 clamped = clamp(uv, vec2(0.0), vec2(1.0));
+                vec3 tc = niri_geo_to_tex * vec3(clamped, 1.0);
+                return texture2D(niri_tex, tc.st) * b;
+            }
+
+            vec4 close_color(vec3 coords_geo, vec3 size_geo) {
+                if (coords_geo.x < -0.65 || coords_geo.x > 1.65 ||
+                    coords_geo.y < -0.65 || coords_geo.y > 1.65) {
+                    return vec4(0.0);
+                }
+
+                float p = niri_clamped_progress;
+                float curl_p = p * p * p * (p * (p * 6.0 - 15.0) + 10.0);
+
+                vec2 size = max(size_geo.xy, vec2(1.0));
+                vec2 aspect = vec2(size.x / size.y, 1.0);
+                vec2 u = (coords_geo.xy - 0.5) * aspect;
+
+                vec2 n = vec2(-0.80, -0.60);
+                float H = 0.5 * (abs(n.x) * aspect.x + abs(n.y) * aspect.y);
+                float R = 0.15 * H;
+
+                float s_scr = dot(u, n);
+                float c = mix(-H - 0.01, H + R + 0.02, curl_p);
+                float d = s_scr - c;
+
+                float aa_active = smoothstep(0.0, 0.04, curl_p);
+                vec2 edge_aa = max((1.5 / size) * aa_active, vec2(0.0001));
+                float px_d = max((1.5 / size.y) * aa_active, 0.0001);
+
+                float flap_fade = 1.0 - smoothstep(0.72, 1.0, curl_p);
+                float curl_active = smoothstep(0.0, 0.08, curl_p) * flap_fade;
+
+                if (d >= 0.0) {
+                    vec4 front_col = sample_page(coords_geo.xy, edge_aa);
+
+                    float s_back = c - 3.1415926 * R - d;
+                    vec2 uv_back = map_s_to_uv(u, n, s_scr, s_back, aspect);
+                    vec4 back_tex = sample_page(uv_back, edge_aa);
+
+                    float flap_shadow_mask = rect_aa(uv_back, vec2(0.10));
+                    float sh = exp(-d / max(R * 1.15, 0.001)) * 0.40 * curl_active * flap_shadow_mask;
+                    front_col.rgb *= (1.0 - sh);
+
+                    vec3 paper_rgb = mix(back_tex.rgb, vec3(0.89, 0.91, 0.95) * back_tex.a, 0.60);
+                    float back_shade = mix(0.82, 1.0, smoothstep(0.0, R * 1.4, d));
+                    vec4 back_col = vec4(paper_rgb * back_shade, back_tex.a) * flap_fade;
+
+                    return back_col + front_col * (1.0 - back_col.a);
+                }
+
+                if (d >= -R - px_d) {
+                    float cyl_edge = smoothstep(-R - px_d, -R, d);
+                    float ratio = clamp(-d / R, 0.0, 1.0);
+                    float alpha = asin(ratio);
+
+                    float s_top = c - R * (3.1415926 - alpha);
+                    vec2 uv_top = map_s_to_uv(u, n, s_scr, s_top, aspect);
+                    vec4 top_tex = sample_page(uv_top, edge_aa);
+
+                    vec3 top_paper = mix(top_tex.rgb, vec3(0.89, 0.91, 0.95) * top_tex.a, 0.60);
+                    float cyl_light = 0.82 + 0.24 * sin(alpha * 1.6);
+                    vec4 top_col = vec4(top_paper * cyl_light, top_tex.a) * flap_fade;
+
+                    float s_bot = c - R * alpha;
+                    vec2 uv_bot = map_s_to_uv(u, n, s_scr, s_bot, aspect);
+                    vec4 bot_tex = sample_page(uv_bot, edge_aa);
+                    float flap_shadow_mask = rect_aa(uv_top, vec2(0.10));
+                    float base_shade = 1.0 - 0.40 * curl_active * flap_shadow_mask;
+                    float bot_shade = mix(base_shade, 0.66, ratio);
+                    vec4 bot_col = vec4(bot_tex.rgb * bot_shade, bot_tex.a);
+
+                    return (top_col + bot_col * (1.0 - top_col.a)) * cyl_edge;
+                }
+
+                return vec4(0.0);
+            }
+        "
+    }
+}

@@ -1,0 +1,122 @@
+// AI Preset 10: Squash-and-Stretch Elastic Gel
+// Q 弹果冻挤压回弹：面积守恒的拉伸/压扁阻尼弹性物理，开窗跃起回弹、关窗蓄力压扁弹缩
+
+animations {
+    window-open {
+        duration-ms 280
+        curve "linear"
+        custom-shader r"
+            vec4 open_color(vec3 coords_geo, vec3 size_geo) {
+                if (coords_geo.x < -0.25 || coords_geo.x > 1.25 ||
+                    coords_geo.y < -0.25 || coords_geo.y > 1.25) {
+                    return vec4(0.0);
+                }
+
+                float p = niri_clamped_progress;
+                vec2 uv = coords_geo.xy;
+                vec2 size = max(size_geo.xy, vec2(1.0));
+
+                // 主体快速弹出 + 末段强制归零包络确保 p=1 精确无抖动
+                float pop_t = smoothstep(0.0, 0.42, p);
+                float inv_pop = 1.0 - pop_t;
+                float base_scale = mix(0.18, 1.0, 1.0 - inv_pop * inv_pop * inv_pop);
+
+                // 面积守恒的阻尼果冻挤压波（先瘦长拉起 -> 压扁变宽 -> 微弹定格）
+                float settle = 1.0 - smoothstep(0.84, 1.0, p);
+                float wobble = exp(-p * 5.2) * sin(p * 13.5) * 0.22 * settle;
+                float sx = base_scale * (1.0 - wobble);
+                float sy = base_scale * (1.0 + wobble);
+
+                // 自下方轻微跃起的弹性位移（伴随果冻顶部微滞后弧度）
+                float lift_y = (1.0 - base_scale) * 0.14 - wobble * 0.08;
+                vec2 pivot = vec2(0.5, 0.56);
+
+                vec2 rel = uv - pivot;
+                rel.y -= lift_y;
+
+                // 柔和的果冻中腹微鼓形变（顶部与底部产生弹性相位差）
+                float bulge = wobble * 0.28 * (1.0 - 4.0 * rel.y * rel.y);
+                vec2 sample_uv = vec2(
+                    rel.x / max(sx * (1.0 + bulge), 0.02),
+                    rel.y / max(sy, 0.02)
+                ) + pivot;
+
+                float aa_active = smoothstep(0.0, 0.05, 1.0 - p);
+                vec2 edge_aa = max(min((1.5 / size) / max(base_scale, 0.25) * aa_active, vec2(0.05)), vec2(0.0001));
+                float mx = smoothstep(-edge_aa.x, 0.0, sample_uv.x) * (1.0 - smoothstep(1.0, 1.0 + edge_aa.x, sample_uv.x));
+                float my = smoothstep(-edge_aa.y, 0.0, sample_uv.y) * (1.0 - smoothstep(1.0, 1.0 + edge_aa.y, sample_uv.y));
+                float bounds = mx * my;
+                if (bounds <= 0.0001) {
+                    return vec4(0.0);
+                }
+
+                vec2 clamped_uv = clamp(sample_uv, vec2(0.0), vec2(1.0));
+                vec3 tc = niri_geo_to_tex * vec3(clamped_uv, 1.0);
+                vec4 color = texture2D(niri_tex, tc.st);
+
+                // 弹性形变峰值时一抹柔和果冻柔光
+                float sheen = abs(wobble) * 0.45 * (1.0 - smoothstep(0.1, 0.8, length(sample_uv - vec2(0.35, 0.30))));
+                color.rgb += vec3(0.95, 0.98, 1.0) * sheen * color.a;
+
+                float fade = smoothstep(0.0, 0.16, p);
+                return color * (bounds * fade);
+            }
+        "
+    }
+
+    window-close {
+        duration-ms 230
+        curve "linear"
+        custom-shader r"
+            vec4 close_color(vec3 coords_geo, vec3 size_geo) {
+                if (coords_geo.x < -0.25 || coords_geo.x > 1.25 ||
+                    coords_geo.y < -0.25 || coords_geo.y > 1.25) {
+                    return vec4(0.0);
+                }
+
+                float p = niri_clamped_progress;
+                vec2 uv = coords_geo.xy;
+                vec2 size = max(size_geo.xy, vec2(1.0));
+
+                // 阶段 1：蓄力压扁变宽（极具弹性的预备动作）；阶段 2：拉长弹缩消隐
+                float squash = sin(smoothstep(0.0, 0.36, p) * 3.1415926) * 0.14;
+                float shrink_t = smoothstep(0.22, 1.0, p);
+                float shrink_ease = shrink_t * shrink_t;
+
+                float base_scale = mix(1.0, 0.04, shrink_ease);
+                // 压扁时 sx 变宽 sy 压低；弹缩时 sx 先收窄 sy 略微拉长
+                float stretch = smoothstep(0.24, 0.78, p) * (1.0 - smoothstep(0.82, 1.0, p)) * 0.22;
+                float sx = base_scale * (1.0 + squash - stretch);
+                float sy = base_scale * (1.0 - squash + stretch);
+
+                float drop_y = squash * 0.08 - shrink_ease * 0.10;
+                vec2 pivot = vec2(0.5, 0.56);
+
+                vec2 rel = uv - pivot;
+                rel.y -= drop_y;
+
+                float bulge = (squash - stretch) * 0.26 * (1.0 - 4.0 * rel.y * rel.y);
+                vec2 sample_uv = vec2(
+                    rel.x / max(sx * (1.0 + bulge), 0.015),
+                    rel.y / max(sy, 0.015)
+                ) + pivot;
+
+                float aa_active = smoothstep(0.0, 0.04, p);
+                vec2 edge_aa = max(min((1.5 / size) / max(base_scale, 0.20) * aa_active, vec2(0.06)), vec2(0.0001));
+                float mx = smoothstep(-edge_aa.x, 0.0, sample_uv.x) * (1.0 - smoothstep(1.0, 1.0 + edge_aa.x, sample_uv.x));
+                float my = smoothstep(-edge_aa.y, 0.0, sample_uv.y) * (1.0 - smoothstep(1.0, 1.0 + edge_aa.y, sample_uv.y));
+                float bounds = mx * my;
+                if (bounds <= 0.0001) {
+                    return vec4(0.0);
+                }
+
+                vec2 clamped_uv = clamp(sample_uv, vec2(0.0), vec2(1.0));
+                vec3 tc = niri_geo_to_tex * vec3(clamped_uv, 1.0);
+                vec4 color = texture2D(niri_tex, tc.st);
+
+                float fade = 1.0 - smoothstep(0.72, 1.0, p);
+                return color * (bounds * fade);
+            }
+        "
+    }
+}

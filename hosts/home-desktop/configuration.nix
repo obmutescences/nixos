@@ -1,6 +1,7 @@
 { config, ... }: {
   imports = [
     ../../nixos/nvidia.nix
+    ./nvidia-tuning.nix
 
 	# core
 	../../core/nixos.nix

@@ -30,7 +30,7 @@ in {
   };
   hardware = {
     nvidia = {
-      open = false;
+      open = lib.mkDefault false;
       nvidiaSettings = true;
       powerManagement.enable =
         true; # This can cause sleep/suspend to fail and saves entire VRAM to /tmp/

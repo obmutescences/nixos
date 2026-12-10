@@ -101,7 +101,7 @@ spawn-at-startup "dbus-update-activation-environment" "--systemd" "--all"
 spawn-at-startup "fcitx5" "-d" "--replace"
 spawn-at-startup "bash" "-c" "wl-paste --watch cliphist store &"
 // spawn-at-startup "noctalia"
-spawn-at-startup "lookapp"
+spawn-at-startup "lookapp" "--hidden"
 spawn-at-startup "sh" "/home/zerone/projects/soft/start-xflash.sh"
 spawn-at-startup "nsticky"
 prefer-no-csd
@@ -313,12 +313,12 @@ layer-rule {
 
 
 window-rule {
-  opacity 0.8
+  opacity 0.75
   background-effect {
    xray true
    blur true
    noise 0.0
-   saturation 3.0
+   saturation 2.0
    // liquid-glass {
    //  refraction-strength 20
    //  power-factor 10      // 适当调低 → 曲率过渡更宽更柔（范围 1~10）
@@ -608,9 +608,8 @@ binds {
     }
     Mod+SPACE repeat=false allow-inhibiting=false {
         // spawn "menu"
-		// spawn "dms" "ipc" "call" "spotlight" "toggle"
 		// spawn-sh "noctalia msg panel-toggle launcher";
-		spawn "gdbus" "call" "--session" "--dest" "com.look.Desktop" "--object-path" "/com/look/Desktop" "--method" "com.look.Desktop.Toggle";
+		spawn "lookapp" "--toggle"
 		// spawn "inir" "overview" "toggle"
     }
     Mod+ALT+Right repeat=false {
