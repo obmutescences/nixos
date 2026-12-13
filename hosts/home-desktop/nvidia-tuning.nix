@@ -1,6 +1,7 @@
 { config, lib, pkgs, ... }:
 let
   nvidiaSmi = "${config.hardware.nvidia.package.bin}/bin/nvidia-smi";
+  nvidiaVersion = lib.getVersion config.hardware.nvidia.package;
 
   # RTX 4070 Ti Super (21Gbps GDDR6X) 常见显存频率档位：
   #   405 (P8 深度待机) / 810 / 5001 / 10251 / 10501 (满频)
@@ -48,6 +49,16 @@ in
     };
     script = ''
       set -euo pipefail
+
+      # 驱动升级后、重启前：新 generation 的 nvidia-smi 已换到新版本，但内核里
+      # 仍是旧模块，NVML 必然初始化失败（exit 18）。此时锁频做不到，直接跳过，
+      # 避免一次正常的 switch 被这个 oneshot 拖成失败。重启后模块与用户态一致，
+      # 本服务在开机时正常执行。
+      loaded_driver=$(cat /sys/module/nvidia/version 2>/dev/null || true)
+      if [ -n "$loaded_driver" ] && [ "$loaded_driver" != "${nvidiaVersion}" ]; then
+        echo "NVIDIA kernel module $loaded_driver != userspace ${nvidiaVersion}; reboot required, skipping clock lock" >&2
+        exit 0
+      fi
 
       mem_clocks=$(${nvidiaSmi} --query-supported-clocks=mem --format=csv,noheader,nounits | awk '$1 ~ /^[0-9]+$/ { print $1 }' | sort -nu)
       max_mem=$(printf '%s\n' "$mem_clocks" | tail -n1)

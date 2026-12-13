@@ -18,7 +18,7 @@
 	../home/programs/quickshell/default.nix
 	# ./fhs.nix
     ../nixos/programs.nix
-    ../home/system/rustdesk
+    # ../home/system/rustdesk
 
 	# niri
 	../home/system/niri

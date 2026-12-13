@@ -56,14 +56,13 @@
       }"
     '';
 
-    #NOTE- for btop to show gpu usage 
-    #may want to check the driver version with:
-    #nix path-info -r /run/current-system | grep nvidia-x11
-    #and 
-    #nix search nixpkgs nvidia_x11
+    # btop 通过 dlopen 查找 libnvidia-ml.so.1，需要驱动库目录。
+    # 必须用系统当前图形驱动（/run/opengl-driver/lib），不能 pin 某个
+    # nvidia_x11_beta 版本：否则 userland 与已加载内核模块版本不一致，
+    # NVML 初始化会报 "Driver/library version mismatch"。
     sessionVariables = {
       LD_LIBRARY_PATH = lib.concatStringsSep ":" [
-        "${pkgs.linuxPackages_latest.nvidia_x11_beta}/lib" # change the package name according to nix search result
+        "/run/opengl-driver/lib"
         "$LD_LIBRARY_PATH"
       ];
     };

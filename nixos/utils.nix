@@ -154,7 +154,7 @@ in {
 
 	# remote control — 1.5.5 本地源码构建（drm/drm-wake），定义见 home/system/rustdesk/
 	# 包内已自带 xdotool 的 LD_LIBRARY_PATH 包装和 DRM 依赖，见 home/system/rustdesk/default.nix
-	pkgs.rustdesk-drm
+	# pkgs.rustdesk-drm
 
 	# app launch
 	# 上游 0.7.5 的 packaging/nix/package.nix 漏了 sqlite：rusqlite 0.40 的
