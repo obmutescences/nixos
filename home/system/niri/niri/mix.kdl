@@ -23,13 +23,13 @@ layout {
 
     }
     shadow {
-		on
-		// off
+		// on
+		off
         draw-behind-window false
-        softness 20
-        spread 10
-        offset x=0 y=5
-		color "#d165d3"
+        softness 10
+        spread 0
+        offset x=0 y=0
+		color "#df8549"
     }
 
 	struts {
@@ -184,7 +184,7 @@ layout {
 		// - "fold"：水平中缝对称折页翻书
 		// - "fan"（新增）：3D 弧形扇面摆轮（沿大半径弧线配合 Z 轴滚转 + 立体俯仰旋入摆正，结尾回弹极带感）
 		// - "swivel"（新增）：Y 轴水平侧转 3D 旋转舞台（绕竖轴内凹弧面侧转切入切出）
-		style "fan"
+		style "tilt-slide"
 
 		// 远处工作区基础缩放比例（范围 0..1；1.0 不缩放，越小退得越远；tilt-slide/fan/swivel 生效）
 		depth 0.1
@@ -233,14 +233,14 @@ layout {
 
 window-rule {
     match is-active=false
-    opacity 0.8
+    opacity 0.7
 	shadow {
 			on
 			softness 0
 			spread 0
 			offset x=0 y=0
 			draw-behind-window false
-			inactive-color "hsla(299, 76%, 45%, 0.3)"
+			inactive-color "hsla(24, 90%, 45%, 0.3)"
 	}
 }
 
@@ -258,12 +258,12 @@ window-rule {
         // blur-offset 4.0
 
         tint {
-            to "hsla(238, 69%, 66%, 0.9)"
-            from "hsla(299, 56%, 61%, 0.9)"
+            to "hsla(120, 50%, 58%, 0.9)"
+            from "hsla(24, 70%, 58%, 0.9)"
             angle 80
             mode "linear" // linear | radial
             // opacity 0.4
-            opacity 0.9
+            opacity 0.0
             linear-size 0.5    // solid start color along 20% of the axis
             linear-depth 1.0   // start color alpha multiplier (0..1)
             radial-size 0.8    // solid center color out to 35% of the radius
@@ -273,46 +273,84 @@ window-rule {
         }
 
         liquid-glass {
-            // [新增] 一键玻璃材质预设：liquid | frosted | crystal | acrylic | obsidian
-            // 注意：下方各项微调参数默认注释掉，以便直接切换 preset 即可看到完整预设差异；
-            // 如需基于某个 preset 微调单项，取消对应行注释即可覆写该项！
-            preset "liquid"
+            // [开关] 在更具体的 window-rule / layer-rule 中写 `off` 可彻底关闭继承的液态玻璃（`on` 重新开启）
+            // （已彻底移除 `preset` 预设功能，所有参数直控、大范围激进可调）
+            on
 
-            // [新增] 开启解析圆角 SDF + Snell 物理折射（false 回退旧版简易折射）
-            physical-refraction true
-            // [新增] 物理折射率 IOR（范围 1..3；水 ~1.33，玻璃 ~1.45-1.52，水晶 ~1.62）
+            // [截面曲线] 统一驱动 Snell 折射与高光法线，四角 C2 连续无 45° 折线：
+            // - "squircle"：Apple 连续曲率凸方圆，内侧隐形融进平面
+            // - "convex"  ：宽幅饱满凸镜穹顶，整条倒角曲率都更明显
+            // - "lip"     ：液滴凹唇弯月面（外沿隆起强内折 + 内侧明显凹槽反折），液态水滴感最强
+            // - "prism"   ：[新增] 双棱水晶切面（外陡切面 + 内次级聚光棱，呈现双层液态折射环）
+            bevel-profile "prism"
+
+            // 物理倒角宽度，单位逻辑像素（范围 0..256；自动限幅在窗口短半边内，越大边缘透镜带越宽）
+            bevel-px 200.0
+
+            // 物理折射率 IOR（范围 1.0..3.0；水 ~1.33，玻璃 ~1.50，高折水晶 ~1.8~2.4，最高 3.0 极端透镜）
             ior 3.0
-            // [新增] 光学玻璃厚度，单位逻辑像素（范围 0..256）
-            thickness 250.0
-            // [新增] 倒角边缘清晰度（范围 0..1；0=全均匀模糊，1=倒角折射清晰未模糊背景）
-            bevel-clarity 0
-            // [新增] 物理 Cauchy 光谱色散（范围 0..1；0 时回退使用旧版 fringing）
-            dispersion 0.1
-            // [新增] 根据背景明暗自动调节通透度与边缘高光对比度
-            adaptive-contrast true
-            // [新增] 指针靠近玻璃倒角时的近场交互辉光（范围 0..2；0 关闭）
-            cursor-glow 2
-            // [新增] 窗口获得焦点时的一次性 280ms 斜向玻璃扫光（范围 0..2；0 关闭）
-            focus-shimmer 2
 
-            // 以下为原有可微调参数（取消注释会覆盖上方 preset 的对应项）
-			// 主要修改这两个来修改四边玻璃效果明显度
-            bevel-width 0.3
-            refraction-power 1.0
+            // 光学玻璃厚度，单位逻辑像素（范围 0..256；直接放大折射光程与背景扭曲幅度）
+            thickness 120.0
 
-            refraction-strength 10.0
-            power-factor 2
-			// 背景被玻璃放大效果度
-		    interior-warp 1.2
-            glow-weight 0.9
-            bevel-px 0
-            fringing 0.9
-            // rim-color "hsla(219, 55%, 58%, 0)"
-            rim-strength 0.5
-            edge-lighting 3.0
-            inner-shadow 0.2
-            sheen-color "#d165d3"
-            sheen-strength 0.0
+            // [新增] 折射曲率与弯曲倍率（范围 0.0..5.0；1.0=自然，2.0~3.5=强烈液态透镜，5.0=极端弯曲）
+            refraction-scale 2.0
+
+            // 倒角边缘清晰度（范围 0..1；0=全均匀模糊，1=整个弯月面清晰折射锐利背景，中段自动 4-tap 平滑过渡）
+            bevel-clarity 0.1
+
+            // 物理 Cauchy 光谱色散（范围 0..3.0；蓝光偏折 > 红光；较强时自动启用 5 通道连续彩虹棱镜采样）
+            // 0.3~0.6=精致彩边，0.9~1.6=鲜明水晶棱镜，2.0~3.0=激进虹彩棱镜
+            dispersion 0.05
+
+            // [新增] 弯月面边缘色彩溢出饱和度（WWDC25 Color Spill，范围 0.0..3.0；1.0=原色，1.6~2.5=边缘流光溢彩）
+            edge-vibrancy 2.0
+
+            // 整面径向球面透镜放大/收缩（范围 -5.0..5.0；0 关闭；正值凸镜放大中心，负值凹镜内收，全程径向平滑无方框折痕）
+            // 0.5~1.2=明显水珠凸镜，2.0~3.5=强烈鱼眼水滴，5.0=极限水晶球
+            interior-warp 3.0
+
+            // 柔和玻璃微雾乳光（范围 0..2.0；在暗色壁纸上提升实体玻璃感）
+            frost 0.05
+
+            // 边缘高光环、镜面反光、焦散与扫光的主色（默认纯白）
+            // rim-color "#ffffff"
+
+            // [新增] 外沿定向玻璃高光环宽度，单位逻辑像素（范围 0..24；1.5=极细发丝，2.5~4=立体亮边，6~12=粗发光玻璃边）
+            rim-width 20.0
+
+            // 外沿定向玻璃高光环强度（范围 0..5.0；滤色 Screen 叠加，明亮不刷灰）
+            rim-strength 0.3
+
+            // [新增] 薄膜干涉虹彩边缘（范围 0..2.0；0=纯色边，0.3~0.7=精致光学珠光虹彩，1.0~2.0=炫彩水晶霓虹边）
+            rim-iridescence 0.65
+
+            // 弯月面 Schlick Fresnel + 双光源镜面高光强度（范围 0..5.0）
+            specular-strength 0.0
+
+            // [新增] 弯月面内侧焦散聚光环强度（范围 0..5.0；让弯曲玻璃边缘产生真实液体聚光提亮环）
+            caustic-strength 0.5
+
+            // 主光源方位角，单位度（范围 0..360，CSS 方向；135=左上主光，235=右上主光，自动在对向产生焦散反光）
+            light-angle 35.0
+
+            // 紧凑背光侧内深度阴影（范围 0..2.0；仅作用于背光侧外沿，增强立体厚度感；0 关闭）
+            inner-shadow 1.15
+
+            // WWDC25 风格明暗自适应（暗背景自动轻抬通透与高光，亮背景自动收敛防刺眼）
+            adaptive-contrast false
+
+            // 指针靠近玻璃边缘时的近场动态点光源反射强度（范围 0..5.0；0 关闭）
+            cursor-glow 1.0
+
+            // [新增] 指针近场点光源扩散半径，单位逻辑像素（范围 20..600；同时动态控制重绘裁剪范围）
+            cursor-glow-radius 100.0
+
+            // 窗口获得焦点时的一次性对角双层玻璃扫光强度（范围 0..5.0；0 关闭）
+            focus-shimmer 1.0
+
+            // 窗口顶层高光边环（true=将外沿高光环、虹彩边、指针边光与聚焦扫光绘在窗口表面之上，避免半透明深色底盖暗高光）
+            rim-over-window true
         }
     }
 }
@@ -340,9 +378,9 @@ window-picker {
         letters "ASDFXCREWQ"
         font "Comic Code"
         size 15
-        text-color "#d165d3"
-        background-color "hsla(299, 76%, 10%, 0.3)"
-        border-color "#d165d3"
+        text-color "#df8549"
+        background-color "hsla(24, 90%, 10%, 0.3)"
+        border-color "#df8549"
         padding-x 14
         padding-y 7
         gap 12
@@ -358,7 +396,7 @@ window-picker {
 
         blur {
             on
-            passes 3
+            passes 2
             offset 2
         }
     }
@@ -401,9 +439,9 @@ window-picker {
             title-size 13.5
             app-id-size 16
             workspace-size 10
-            title-color "#d165d3"
-            app-id-color "#6d70e4"
-            workspace-color "#6d70e4d0"
+            title-color "#df8549"
+            app-id-color "#5ec95e"
+            workspace-color "#5ec95ed0"
             padding-x 5
             padding-y 10
             height 58
@@ -425,8 +463,8 @@ window-picker {
     }
 
     selection {
-        focused-color "#6d70e4"
-        hover-color "#6d70e4"
+        focused-color "#5ec95e"
+        hover-color "#5ec95e"
         glow true         // false 关闭光晕
         // [新增] 静止时是否持续呼吸脉冲（false = 动效收敛后 0 FPS 零功耗静默；true = 持续呼吸）
         glow-pulse true
@@ -434,5 +472,5 @@ window-picker {
 }
 
 overview {
-	backdrop-color "hsla(299, 76%, 10%, 0.3)"
+	backdrop-color "hsla(24, 90%, 10%, 0.3)"
 }

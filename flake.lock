@@ -465,11 +465,11 @@
     "niri-unstable": {
       "flake": false,
       "locked": {
-        "lastModified": 1797214497,
-        "narHash": "sha256-AU23yhzrj8bE9LP7L9rP5jT/5EHFv6ArjI0bQvJB3EM=",
+        "lastModified": 1797320975,
+        "narHash": "sha256-epJAMzvoIgeIp+UjpP2uccEvzRO4aVzAGYy8FpbjmIw=",
         "owner": "obmutescences",
         "repo": "niri",
-        "rev": "9fbd839f9e01d91bdf6ccc0c9308cff9b6d94af3",
+        "rev": "699b287da8f21305c08f9c38511f2834e7ed1462",
         "type": "github"
       },
       "original": {
