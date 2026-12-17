@@ -16,9 +16,9 @@
 | **Browser**         | [Zen Browser](https://zen-browser.app/) (Firefox-based, Wayland-native) with SINE mods; Chrome and Firefox as fallbacks |
 | **Code Editor**     | [Neovim](https://neovim.io/) 0.12.7 (nixpkgs) + [Neovide](https://neovide.dev/) (custom fork, GUI); VS Code installed |
 | **Terminal**        | Kitty (primary, custom shaders + dynamic theme) / Ghostty / Alacritty                                                 |
-| **Display Manager** | SDDM (Wayland) + [qylock](https://github.com/Darkkal44/qylock) `forest` theme; Noctalia Greeter is commented out        |
+| **Display Manager** | SDDM (Wayland) + [qylock](https://github.com/Darkkal44/qylock) `forest` theme; Noctalia Greeter config retained, disabled |
 | **Lockscreen**      | Pleamar lock scene (`pleamar-ipc lock`); qylock is only used as the SDDM theme                                         |
-| **Launcher**        | [Look](https://github.com/kunkka19xx/look) (`lookapp`) + Pleamar picker; wofi remains for legacy scripts, tofi unused   |
+| **Launcher**        | [Look](https://github.com/kunkka19xx/look) (`lookapp`) + Pleamar picker                                                 |
 | **File Manager**    | Nautilus (default directory handler) / [Loaf](https://github.com/m-uvex/loaf-fm) (portal + `Mod+E`) / Yazi (TUI: `ya`) / Thunar |
 | **PDF Reader**      | Zathura                                                                                                               |
 | **Image Viewer**    | qimgv (webp/gif open in Zen Browser)                                                                                    |
@@ -26,7 +26,7 @@
 | **Input Method**    | Fcitx5 + Rime (Rime Ice + flypy 小鹤双拼) + dynamically generated `noctalia` theme                                      |
 | **Keyboard Sound**  | Keyboard Dances (active, `default` profile); Bucklespring kept as legacy                                              |
 | **Network**         | Dae (eBPF proxy routing) + NetworkManager                                                                             |
-| **Theme System**    | Custom GTK/Qt theme + Pleamar wallpaper palette watcher; Stylix and DMS/matugen pipelines are inactive                |
+| **Theme System**    | Custom GTK/Qt theme + Pleamar wallpaper palette watcher; legacy matugen/iNiR pipelines are inactive                   |
 
 <br/>
 
@@ -42,7 +42,7 @@
 | **Idle / DPMS**     | swayidle + niri                                                             | 600s -> `pleamar-ipc lock`; 2700s -> `niri msg action power-off-monitors`; resume turns monitors back on.            |
 | **Launcher**        | [Look](https://github.com/kunkka19xx/look) (`lookapp`) + Pleamar picker     | Look handles `Mod+Space`, `Alt+P` clipboard and is the configured `text_editor`/`terminal`/`file_manager` hub. Pleamar IPC handles `Mod+S` picker and the center panel (`Alt` release). |
 | **Notifications**   | Pleamar Shell + `notif` script                                              | Pleamar owns desktop notifications and the notification center; `notif` wraps `notify-send` with replace-by-id behavior. |
-| **Display Manager** | SDDM (Wayland) + qylock `forest` theme                                      | SDDM launches `niri-session`. `programs.noctalia-greeter` is present in config comments but disabled.                 |
+| **Display Manager** | SDDM (Wayland) + qylock `forest` theme                                      | SDDM launches `niri-session`. Noctalia Greeter config is retained but its flake input/module import are commented out. |
 | **Wallpaper**       | Pleamar + skwd-wall                                                         | Shader transitions and palette sampling from the current wallpaper (`~/.config/pleamar-shell/palette.json`). swww scripts remain in the repo but swww is not installed. |
 | **Screenshot**      | Flameshot (`services.flameshot`, wlr support)                               | `Mod+Ctrl+P` opens Flameshot; `Mod+P` runs `screenshot-pin` (flameshot gui -r -> wl-copy).                             |
 | **Clipboard**       | Clipferry + cliphist + wl-clipboard                                         | Clipferry bridges X11 and Wayland clipboards; `wl-paste --watch cliphist store` runs at startup; Look exposes clipboard history. |
@@ -127,7 +127,7 @@ Useful aliases: `v`/`vi`/`vim` -> `nvim`, `cat` -> `bat --theme=dracula`, `du` -
 | **Static GTK/Qt theme**  | GTK: Catppuccin Frappe Blue (`catppuccin-frappe-blue-standard`), Fluent icons, Bibata Modern Classic cursor, Comic Code 11pt; Qt via `gtk4`/`qt6ct`. |
 | **Pleamar palette watcher** | `pleamar-color-watch.service` watches `~/.config/pleamar-shell/palette.json` and runs `pleamar_reload_all.py --all`, refreshing Kitty, `omp` AI agent theme, Fcitx5, Look, Telegram, niri window/animation colors, btop, fastfetch, GTK, KDE and Qt color outputs. |
 | **Theme outputs naming** | Generated files keep legacy `noctalia` names (`noctalia.css`, `noctalia.json`, Fcitx5 theme `noctalia`) for compatibility. |
-| **Legacy only**          | Stylix (`themes/stylix/2025.nix`, `enable = false`, not imported), matugen (`home/programs/matugen/config.toml`, not in the active pipeline), DMS matugen settings, iNiR color scripts. |
+| **Legacy only**          | matugen (`home/programs/matugen/config.toml`, not in the active pipeline), iNiR color scripts. |
 
 ### Development & CLI
 
@@ -137,7 +137,7 @@ Useful aliases: `v`/`vi`/`vim` -> `nvim`, `cat` -> `bat --theme=dracula`, `du` -
 | **uv**               | Fast Python package/project manager.                                            |
 | **Node.js + pnpm + bun** | JavaScript runtime and package managers.                                   |
 | **Go 1.27**          | `go_1_27`; `$HOME/go/bin` is added to `PATH`.                                   |
-| **Rust**             | `rustup` + cargo from `$HOME/.cargo/bin`; `rust-overlay` available in flake.    |
+| **Rust**             | `rustup` + cargo from `$HOME/.cargo/bin`.                                       |
 | **Just**             | Command runner.                                                                 |
 | **Protobuf**         | Protocol Buffers compiler (both hosts; company pkg also lists it explicitly).   |
 | **SQL tooling**      | `sqlit-tui` patched with `pymysql` for MySQL/MariaDB, `mydumper`, `oxker` for Docker. |
@@ -186,8 +186,8 @@ Local/non-declarative notes:
 │   │                          # nix, network-manager, programs, quickshell, systemd-boot, timezone,
 │   │                          # users, utils, variables-config, xdg-portal, niri
 │   ├── home.nix               # Home imports: kitty, shell, git, thunar, lazygit, flameshot, neovide,
-│   │                          # atuin, alacritty, yazi, bat, wl-kbptr, ghostty, dms (disabled),
-│   │                          # keyboard-dances, clipferry, zen, scripts, wofi, zathura, udiskie,
+│   │                          # atuin, alacritty, yazi, bat, wl-kbptr, ghostty,
+│   │                          # keyboard-dances, clipferry, zen, scripts, zathura, udiskie,
 │   │                          # fctix5, mime, gtk
 │   └── fhs.nix                # FHS compatibility (disabled)
 │
@@ -205,8 +205,8 @@ Local/non-declarative notes:
 │   ├── programs.nix           #   Global programs: niri, SDDM, qylock, Pleamar Shell, mouseless,
 │   │                          #   keyboard-dances, clipferry, AppImage, xserver
 │   ├── systemd-boot.nix       #   Boot loader (systemd-boot, linux_zen kernel)
+│   ├── theme-variables.nix    #   Host theme variables (rounding, gaps, opacity, font, bar)
 │   ├── timezone.nix           #   Timezone / locale
-│   ├── tuigreet.nix           #   TUI greetd (unused, SDDM is used)
 │   ├── users.nix              #   User accounts (zerone; zsh default shell; groups)
 │   ├── utils.nix              #   Utility/system packages (see full list below)
 │   ├── variables-config.nix   #   Variables abstraction (var.* module)
@@ -220,11 +220,10 @@ Local/non-declarative notes:
 │   │   ├── buckle/            #   Bucklespring legacy keyboard sound (still built in nixos/utils.nix)
 │   │   ├── clipferry/         #   X11 <-> Wayland clipboard bridge (systemd user service)
 │   │   ├── deps/              #   alure dependency for Bucklespring
-│   │   ├── dms/               #   DankMaterialShell config (disabled)
 │   │   ├── flameshot/         #   Screenshot tool
 │   │   ├── ghostty/           #   Ghostty terminal module + config snapshot
 │   │   ├── git/               #   Git configuration + delta
-│   │   ├── inir/              #   iNiR config/widgets snapshot (programs.inir disabled)
+│   │   ├── inir/              #   iNiR config/widgets retained (flake input/module import commented out)
 │   │   ├── keyboard-dances/   #   Rust/libinput keyboard sound (active) + sound profiles
 │   │   ├── kitty/             #   Kitty terminal + Pleamar theme watcher scripts
 │   │   ├── lazygit/           #   Git TUI
@@ -233,11 +232,10 @@ Local/non-declarative notes:
 │   │   ├── mouseless/         #   Prebuilt mouseless binary + config (root systemd service)
 │   │   ├── mydumper/          #   Local mydumper package file (nixpkgs mydumper used in utils.nix)
 │   │   ├── neovide/           #   Neovim GUI client
-│   │   ├── neovim/            #   Home-manager Neovim module (not imported; nightly overlay referenced)
-│   │   ├── noctalia/          #   Noctalia settings snapshot (legacy; shell not running)
+│   │   ├── noctalia/          #   Noctalia settings retained (flake input commented out)
 │   │   ├── pleamar-shell/     #   Pleamar Shell config snapshot
 │   │   ├── quickshell/        #   Quickshell wrapped build (used by qylock)
-│   │   ├── shell/             #   Zsh + oh-my-posh + fzf + zoxide + eza + starship (unused)
+│   │   ├── shell/             #   Zsh + oh-my-posh + fzf + zoxide + eza
 │   │   ├── thunar/            #   Thunar file manager + xfconf config
 │   │   ├── wl-kbptr/          #   Wayland keyboard-driven mouse pointer config
 │   │   ├── yazi/              #   Terminal file manager config
@@ -247,7 +245,7 @@ Local/non-declarative notes:
 │   │   ├── default.nix        #   Script aggregator
 │   │   ├── nerdfont-fzf/      #   Nerd Font glyph picker via fzf
 │   │   ├── notification/      #   `notif` wrapper around libnotify
-│   │   ├── system/            #   menu/powermenu/lock (wofi), start-neovide, keyboard-sound-*,
+│   │   ├── system/            #   start-neovide, keyboard-sound-*,
 │   │   │                      #   screenshot-pin, aicommits-en/cn
 │   │   └── swww/              #   next/prev/set-wallpaper scripts (legacy; swww not installed)
 │   │
@@ -261,14 +259,14 @@ Local/non-declarative notes:
 │   └── system/
 │       ├── dae/               #   Dae proxy routing service + config.dae
 │       ├── fctix5/            #   Fcitx5 + Rime (rime_ice + flypy), classicui, dynamic theme generator
+│       ├── gtk/               #   Active GTK/Qt theme, icons, cursor, font
 │       ├── mime/              #   MIME associations (nvim-kitty for text, Zen for web, qimgv for images,
 │       │                      #   Nautilus for directories, Zathura for PDF)
-│       ├── niri/              #   niri config files, animations, sounds, dunst config (unused)
+│       ├── niri/              #   niri config files, animations, sounds
 │       ├── rustdesk/          #   RustDesk DRM/KMS package + service module (currently disabled)
 │       ├── udiskie/           #   Auto-mount USB drives
-│       ├── wofi/              #   Wofi launcher (legacy; used by scripts)
 │       └── zathura/           #   Zathura PDF reader
-│       (legacy/unimported: hyprland/, hyprlock/, waybar/, tofi/)
+│       (legacy/unimported: hyprland/ [config kept, import commented])
 │
 ├── hosts/
 │   ├── home-desktop/          #   Main desktop: AMD CPU + NVIDIA RTX 4070 Ti Super, user "zerone"
@@ -287,17 +285,10 @@ Local/non-declarative notes:
 │       ├── variables.nix
 │       └── pkg.nix            #     android-studio, amdgpu_top, protobuf
 │
-├── themes/
-│   ├── gtk.nix                #   Active GTK/Qt theme, icons, cursor, font
-│   ├── stylix/2025.nix        #   Stylix config (disabled and not imported)
-│   └── var/2025.nix           #   Theme variables (rounding, gaps, opacity, font, bar)
-│
 ├── flake.nix                  # Flake inputs & outputs (niri, zen-browser, pleamar-shell, look,
-│                              # loaf, ccal, keyboard-dances, qylock, quickshell, noctalia/inir/dms legacy)
+│                              # loaf, ccal, keyboard-dances, qylock, quickshell; noctalia/inir inputs commented)
 ├── flake.lock                 # Locked flake inputs
 ├── pleamar-shell.gif          # Preview: Pleamar Shell showcase GIF
-├── fastfetch.png              # Legacy preview screenshot
-├── browser.png                # Legacy preview screenshot
 ├── LICENSE                    # MIT License
 └── README.md                  # This file
 ```
@@ -306,18 +297,15 @@ Local/non-declarative notes:
 
 | Component | Status |
 | --------- | ------ |
-| Noctalia v5 shell | Replaced by Pleamar Shell; only `home/programs/noctalia/settings.toml` and `noctalia` flake input remain. Generated theme files keep legacy `noctalia` names. |
-| DankMaterialShell (DMS) | `home/programs/dms` imported with `enable = false`. |
-| iNiR | `inputs.inir` and `programs.inir` exist, but `programs.inir.enable = false`; config/widgets remain in `home/programs/inir`. |
-| Hyprland / Hyprlock / Waybar | Configs remain in the repo, but are not imported in `core/home.nix`; niri + Pleamar Shell are active. |
-| tofi | Module file exists, not imported. |
+| Noctalia v5 shell | Replaced by Pleamar Shell; settings retained in `home/programs/noctalia`; `noctalia` / `noctalia-greeter` flake inputs and module import commented out. Generated theme files keep legacy `noctalia` names. |
+| DankMaterialShell (DMS) | Removed (module, config, flake input and directory deleted). |
+| iNiR | Config retained in `home/programs/inir`; `inir` flake input, module import and `programs.inir` block are commented out. |
+| Hyprland | Config retained in `home/system/hyprland`; import in `core/home.nix` stays commented out for possible future re-enable. |
+| Hyprlock / Waybar / Tofi / Dunst / Starship / Neovim HM | Removed along with references and directories. |
+| wofi | Removed; the wofi-based `menu`/`powermenu`/`lock` scripts and related niri keybinding comments were cleaned up. |
 | swww | Scripts are imported but `swww` package is commented out; wallpaper is handled by Pleamar/skwd. |
-| Stylix | `themes/stylix/2025.nix` has `stylix.enable = false` and is not imported. |
 | matugen | Installed and configured, but not invoked by the active theme pipeline. |
-| Starship | `home/programs/shell/starship.nix` exists, not imported; oh-my-posh is the active prompt. |
-| Neovim HM module | `home/programs/neovim` not imported; references `neovim-nightly-overlay` which is commented out in `flake.nix`. Neovim comes from nixpkgs. |
 | RustDesk | `home/system/rustdesk/` not imported in `core/nixos.nix`; service commented in `hosts/sy-company/configuration.nix`. |
-| Noctalia Greeter | Module referenced in `nixos/programs.nix` comments, not enabled. SDDM + qylock theme active. |
 
 ---
 

@@ -6,10 +6,6 @@
 
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
-    nixos-hardware = {
-      url = "github:NixOS/nixos-hardware/master";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
     home-manager = {
       url = "github:nix-community/home-manager";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -28,14 +24,6 @@
 	#     inputs.hyprland.follows = "hyprland";
 	# };
     # hyprpolkitagent.url = "github:hyprwm/hyprpolkitagent";
-    apple-fonts = {
-      url = "github:Lyndeno/apple-fonts.nix";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-    nur = {
-      url = "github:nix-community/NUR";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
 	zen-browser = {
       url = "github:0xc000022070/zen-browser-flake";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -45,11 +33,6 @@
 	#      inputs.nixpkgs.follows = "nixpkgs";
 	#    };
 	# neovim-nightly-overlay.url = "github:nix-community/neovim-nightly-overlay";
-
-	rust-overlay = {
-      url = "github:oxalica/rust-overlay";
-      inputs.nixpkgs.follows = "nixpkgs"; # 确保它使用与您系统相同的 nixpkgs 版本
-    };
 
 	# niri wm
     niri = {
@@ -70,14 +53,6 @@
 	  inputs.nixpkgs.follows = "nixpkgs";
 	};
 
-	# quickshell bar theme
-	dms = {
-		url = "github:AvengeMedia/DankMaterialShell";
-		# url = "github:obmutescences/DankMaterialShell";
-		# inputs.quickshell.follows = "quickshell";
-		inputs.nixpkgs.follows = "nixpkgs";
-	};
-
 	qylock = {
 	     # url = "github:obmutescences/qylock-nix";
 	  url = "github:Darkkal44/qylock";
@@ -89,21 +64,21 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-	# inir quickshell
-	inir = {
-		url = "github:obmutescences/inir/dev";
-		inputs.nixpkgs.follows = "nixpkgs";
-	};
+	# inir / noctalia / noctalia-greeter：旧配置保留，flake 引入暂时注释
+	# inir = {
+	# 	url = "github:obmutescences/inir/dev";
+	# 	inputs.nixpkgs.follows = "nixpkgs";
+	# };
 
-	noctalia = {
-      url = "github:noctalia-dev/noctalia";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-	noctalia-greeter = {
-		# url = "github:noctalia-dev/noctalia-greeter/fca79eb56d45370949d20beb6f740e7e5daaee5b";
-		url = "github:noctalia-dev/noctalia-greeter";
-		inputs.nixpkgs.follows = "nixpkgs";
-	};
+	# noctalia = {
+	#   url = "github:noctalia-dev/noctalia";
+	#   inputs.nixpkgs.follows = "nixpkgs";
+	# };
+	# noctalia-greeter = {
+	# 	# url = "github:noctalia-dev/noctalia-greeter/fca79eb56d45370949d20beb6f740e7e5daaee5b";
+	# 	url = "github:noctalia-dev/noctalia-greeter";
+	# 	inputs.nixpkgs.follows = "nixpkgs";
+	# };
 
 	xwayland-satellite = {
 		url = "github:Supreeeme/xwayland-satellite";

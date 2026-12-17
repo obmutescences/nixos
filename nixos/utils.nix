@@ -61,13 +61,9 @@ in {
 	# spotify
 
 	# bar
-	# waybar
-
 	# niri need
 	# xwayland-satellite
 	inputs.xwayland-satellite.packages.${pkgs.stdenv.hostPlatform.system}.default
-	# dunst
-
 	# keyboard control cursor
 	wl-kbptr
 	wlrctl

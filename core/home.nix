@@ -13,10 +13,8 @@
 	../home/programs/alacritty
 	../home/programs/yazi
 	../home/programs/bat
-	# ../home/programs/neovim
 	../home/programs/wl-kbptr
 	../home/programs/ghostty
-	../home/programs/dms
 	../home/programs/keyboard-dances
 	../home/programs/clipferry
 	../home/programs/zen
@@ -26,18 +24,14 @@
     ../home/scripts # All scripts
 
     # System (Desktop environment like stuff)
-    # ../home/system/hyprland
-    #../home/system/hyprlock
-    ../home/system/wofi
+    # ../home/system/hyprland  # 配置保留，暂不启用
     ../home/system/zathura
     ../home/system/udiskie
     ../home/system/fctix5
 	../home/system/mime
 	# ../home/system/niri/config.nix
-	# ../home/system/waybar
-	# ../home/system/niri/dunst.nix
 
-	../themes/gtk.nix
+	../home/system/gtk
 
   ];
 

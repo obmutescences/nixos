@@ -592,29 +592,19 @@ binds {
     }
 	Alt {
 	    release { 
-			// spawn "inir" "ipc" "centerPanel" "toggle"
 			spawn "pleamar-ipc" "center" "toggle"
 		}
 	}
-		//   Mod+X repeat=false {
-		//       // spawn "powermenu"
-		// spawn "inir" "ipc" "centerPanel" "toggle"
-		//   }
     Mod+N repeat=false {
         spawn "start-neovide"
     }
     Mod+SPACE repeat=false allow-inhibiting=false {
-        // spawn "menu"
-		// spawn-sh "noctalia msg panel-toggle launcher";
 		spawn "lookapp" "--toggle"
-		// spawn "inir" "overview" "toggle"
     }
     Mod+ALT+Right repeat=false {
-		// spawn "noctalia" "msg" "wallpaper-next"
 		spawn "pleamar-ipc" "wallpaper" "next"
     }
     Mod+ALT+Left repeat=false {
-		// spawn "noctalia" "msg" "wallpaper-previous"
 		spawn "pleamar-ipc" "wallpaper" "prev"
     }
     Mod+P repeat=false {
@@ -625,10 +615,6 @@ binds {
 		spawn "flameshot" "gui"
 	}
     Mod+L allow-when-locked=true repeat=false {
-		// spawn "dms" "ipc" "call" "lock" "lock"
-		// spawn "qylock-lock" "clockwork/orbital"
-		// spawn "noctalia" "msg" "session" "lock"
-		// spawn "inir" "lock" "activate"
 		spawn "pleamar-ipc" "lock"
     }
     Mod+S repeat=false {
@@ -653,14 +639,7 @@ binds {
         spawn "wlrctl" "pointer" "scroll" "-20" "0"
 	}
 
-	Mod+A { 
-		spawn "dms" "ipc" "call" "plugins" "toggle" "aiAssistant"
-	}
-
     Alt+P repeat=false {
-		// spawn "dms" "ipc" "call" "clipboardPlus" "togglePanel"
-		// spawn "noctalia" "msg" "panel-toggle" "clipboard"
-		// spawn "inir" "clipboard" "toggle"
 		spawn "lookapp" "clipboard"
     }
 

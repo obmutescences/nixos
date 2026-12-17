@@ -23,6 +23,6 @@
     autoGarbageCollector = true;
 
     # Choose your theme variables here
-    theme = import ../../themes/var/2025.nix;
+    theme = import ../../nixos/theme-variables.nix;
   };
 }

@@ -55,8 +55,8 @@ in {
   };
 
    imports = [
-	  inputs.noctalia-greeter.nixosModules.default
-	  inputs.inir.nixosModules.inir
+	  # inputs.noctalia-greeter.nixosModules.default  # 旧配置保留，暂不启用
+	  # inputs.inir.nixosModules.inir                 # 旧配置保留，暂不启用
 	  inputs.pleamar-shell.nixosModules.default
    ];
 
@@ -72,15 +72,6 @@ in {
 	# 	package = pkgs.adwaita-icon-theme;
 	#   };
 	# };
-
-	#  services.displayManager.dms-greeter = {
-	# enable = true;
-	# compositor.name = "niri";  # Or "hyprland" or "sway"
-	# configHome = "/home/zerone";
-	# configFiles = [
-	# 	"/home/zerone/.config/DankMaterialShell/settings.json"
-	# ];
-	#  };
 
 	 programs.qylock = {
 	   enable    = true;
@@ -134,12 +125,12 @@ in {
     nixos.enable = false;
   };
 
-  # inir shell
-  programs.inir = {
-    enable = false;
-    service.compositor = "niri";
-    extraPackages = [ config.programs.niri.package ];
-  };
+  # inir shell（旧配置保留，flake module/input 已注释）
+  # programs.inir = {
+  #   enable = false;
+  #   service.compositor = "niri";
+  #   extraPackages = [ config.programs.niri.package ];
+  # };
 
   services.pleamar-shell = {
 	enable = true;
