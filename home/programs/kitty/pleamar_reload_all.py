@@ -776,9 +776,17 @@ def sync_templates(
 # fcitx5 theme
 # ---------------------------------------------------------------------------
 
+# 透明玻璃底色参数：去掉背景着色，保留轻度中性遮罩以配合 niri 液态玻璃并保证候选词可读性
+FCITX_PANEL_COLOR = "#000000"
+FCITX_PANEL_OPACITY = 0.22
+FCITX_HIGHLIGHT_COLOR = "#FFFFFF"
+FCITX_HIGHLIGHT_OPACITY = 0.14
+FCITX_MENU_OPACITY = 0.35
+FCITX_MENU_BORDER_OPACITY = 0.55
+
 FCITX_CONF = """# 由 pleamar_reload_all.py 从 Pleamar palette.json 自动生成, 手改会被覆盖。
 # 来源: {source}
-# 背景={bg} 副色={secondary} 选择框={highlight_bg}
+# 主色={primary} 背景={bg}({panel_alpha:.0%}) 选择框={highlight_bg}({highlight_alpha:.0%})
 [Metadata]
 Name=noctalia
 Version=1.0
@@ -787,14 +795,14 @@ Description=Pleamar Material You theme for Fcitx5 (dynamic)
 ScaleWithDPI=True
 
 [InputPanel]
-NormalColor={secondary}
-CandidateLabelColor={secondary}
-CandidateCommentColor={secondary}
-HighlightColor={secondary}
-HighlightBackgroundColor={highlight_bg}
-HighlightCandidateColor={secondary}
-HighlightCandidateLabelColor={secondary}
-HighlightCandidateCommentColor={secondary}
+NormalColor={primary}
+CandidateLabelColor={primary}
+CandidateCommentColor={primary}
+HighlightColor={primary}
+HighlightBackgroundColor=#00000000
+HighlightCandidateColor={primary}
+HighlightCandidateLabelColor={primary}
+HighlightCandidateCommentColor={primary}
 FullWidthHighlight=True
 PageButtonAlignment=Last Candidate
 BlurMask=mask.png
@@ -831,9 +839,9 @@ Top=8
 Bottom=8
 
 [Menu]
-NormalColor={secondary}
-HighlightColor={secondary}
-HighlightCandidateColor={secondary}
+NormalColor={primary}
+HighlightColor={primary}
+HighlightCandidateColor={primary}
 Spacing=4
 
 [Menu/Background]
@@ -922,9 +930,12 @@ def _coverage(sdf: float) -> float:
     return min(max(0.5 - sdf, 0.0), 1.0)
 
 
-def _fcitx_rounded(path: Path, color: str, radius: float) -> None:
+def _fcitx_rounded(
+    path: Path, color: str, radius: float, opacity: float = 1.0
+) -> None:
     n = 128
     cr, cg, cb = _hexv(color)
+    opacity = min(max(opacity, 0.0), 1.0)
     center = (n - 1) / 2.0
     buf = bytearray(n * n * 4)
     for y in range(n):
@@ -934,35 +945,45 @@ def _fcitx_rounded(path: Path, color: str, radius: float) -> None:
             )
             at = (y * n + x) * 4
             buf[at], buf[at + 1], buf[at + 2] = cr, cg, cb
-            buf[at + 3] = round(alpha * 255)
+            buf[at + 3] = round(alpha * opacity * 255)
     _write_png(path, n, n, buf)
 
 
 def _fcitx_bordered(
-    path: Path, border_color: str, fill_color: str, radius: float, border: float
+    path: Path,
+    border_color: str,
+    fill_color: str,
+    radius: float,
+    border: float,
+    fill_opacity: float = 1.0,
+    border_opacity: float = 1.0,
 ) -> None:
     n = 128
     br, bg_, bb = _hexv(border_color)
     fr, fg, fb = _hexv(fill_color)
+    fill_opacity = min(max(fill_opacity, 0.0), 1.0)
+    border_opacity = min(max(border_opacity, 0.0), 1.0)
     center = (n - 1) / 2.0
     hw_in = center - border
     r_in = radius - border
     buf = bytearray(n * n * 4)
     for y in range(n):
         for x in range(n):
-            a_out = _coverage(
+            c_out = _coverage(
                 _rrect_sdf(x + 0.5, y + 0.5, center, center, center, center, radius)
             )
-            a_in = _coverage(
+            c_in = _coverage(
                 _rrect_sdf(x + 0.5, y + 0.5, center, center, hw_in, hw_in, r_in)
             )
-            a = a_in + a_out * (1.0 - a_in)
+            a_fill = c_in * fill_opacity
+            a_border = max(0.0, c_out - c_in) * border_opacity
+            a = a_fill + a_border
             at = (y * n + x) * 4
             if a > 0:
-                buf[at] = round((fr * a_in + br * a_out * (1.0 - a_in)) / a)
-                buf[at + 1] = round((fg * a_in + bg_ * a_out * (1.0 - a_in)) / a)
-                buf[at + 2] = round((fb * a_in + bb * a_out * (1.0 - a_in)) / a)
-            buf[at + 3] = round(a * 255)
+                buf[at] = round((fr * a_fill + br * a_border) / a)
+                buf[at + 1] = round((fg * a_fill + bg_ * a_border) / a)
+                buf[at + 2] = round((fb * a_fill + bb * a_border) / a)
+            buf[at + 3] = round(min(a, 1.0) * 255)
     _write_png(path, n, n, buf)
 
 
@@ -1030,22 +1051,35 @@ def reload_fcitx() -> None:
 
 
 def sync_fcitx(colors: dict[str, str], palette_path: Path, reload: bool = True) -> bool:
-    accent = colors["color4"]
-    secondary = colors["color5"]
+    primary = colors["color4"]
     outline = colors["inactive_border_color"]
-    h, _, s = colorsys.rgb_to_hls(*rgb(accent))
-    background = _from_hls(h, 0.20, s)
-    highlight = _from_hls(h, 0.16, s)
     theme_dir = FCITX_THEME_DIR
     theme_dir.mkdir(parents=True, exist_ok=True)
-    _fcitx_rounded(theme_dir / "panel.png", background, 10)
-    _fcitx_rounded(theme_dir / "highlight.png", highlight, 8)
-    _fcitx_bordered(theme_dir / "menu_panel.png", accent, background, 10, 2)
+    _fcitx_rounded(
+        theme_dir / "panel.png", FCITX_PANEL_COLOR, 12, FCITX_PANEL_OPACITY
+    )
+    _fcitx_rounded(
+        theme_dir / "highlight.png",
+        FCITX_HIGHLIGHT_COLOR,
+        8,
+        FCITX_HIGHLIGHT_OPACITY,
+    )
+    _fcitx_bordered(
+        theme_dir / "menu_panel.png",
+        primary,
+        FCITX_PANEL_COLOR,
+        10,
+        2,
+        FCITX_MENU_OPACITY,
+        FCITX_MENU_BORDER_OPACITY,
+    )
     content = FCITX_CONF.format(
         source=palette_path,
-        bg=background,
-        secondary=secondary.upper(),
-        highlight_bg=highlight,
+        primary=primary.upper(),
+        bg=FCITX_PANEL_COLOR,
+        panel_alpha=FCITX_PANEL_OPACITY,
+        highlight_bg=FCITX_HIGHLIGHT_COLOR,
+        highlight_alpha=FCITX_HIGHLIGHT_OPACITY,
         outline=outline.upper(),
     )
     changed = write_if_changed(theme_dir / "theme.conf", content)

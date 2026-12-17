@@ -465,11 +465,11 @@
     "niri-unstable": {
       "flake": false,
       "locked": {
-        "lastModified": 1797320975,
-        "narHash": "sha256-epJAMzvoIgeIp+UjpP2uccEvzRO4aVzAGYy8FpbjmIw=",
+        "lastModified": 1797416459,
+        "narHash": "sha256-seE6cE2MtE/bsbqciLle5UglHBAEY9ipb6fXHe04ueU=",
         "owner": "obmutescences",
         "repo": "niri",
-        "rev": "699b287da8f21305c08f9c38511f2834e7ed1462",
+        "rev": "aab3c44a2fd32b3e9fc8d66a6b49375ada4b34ba",
         "type": "github"
       },
       "original": {
@@ -674,11 +674,11 @@
         "skwdWall": "skwdWall"
       },
       "locked": {
-        "lastModified": 1796972174,
-        "narHash": "sha256-qne5F/khUDh3lrV40YhU2XwTU2DXI9vU2ZOaa3Jq1FM=",
+        "lastModified": 1797472245,
+        "narHash": "sha256-j1tFQ5CQgjrcGGKR2WMONykQ5gUx+aff8ZKR6kFOfSY=",
         "owner": "obmutescences",
         "repo": "pleamar-shell",
-        "rev": "1cd7bd89ad3ff5fe1a782b1d9e9edc868c2bbf53",
+        "rev": "3268085b687396f67e7a2b7abf0bd87db3168005",
         "type": "github"
       },
       "original": {

@@ -29,7 +29,7 @@ layout {
         softness 10
         spread 0
         offset x=0 y=0
-		color "#df8549"
+		color "#6077dc"
     }
 
 	struts {
@@ -184,7 +184,7 @@ layout {
 		// - "fold"：水平中缝对称折页翻书
 		// - "fan"（新增）：3D 弧形扇面摆轮（沿大半径弧线配合 Z 轴滚转 + 立体俯仰旋入摆正，结尾回弹极带感）
 		// - "swivel"（新增）：Y 轴水平侧转 3D 旋转舞台（绕竖轴内凹弧面侧转切入切出）
-		style "tilt-slide"
+		style "cube"
 
 		// 远处工作区基础缩放比例（范围 0..1；1.0 不缩放，越小退得越远；tilt-slide/fan/swivel 生效）
 		depth 0.1
@@ -240,7 +240,7 @@ window-rule {
 			spread 0
 			offset x=0 y=0
 			draw-behind-window false
-			inactive-color "hsla(24, 90%, 45%, 0.3)"
+			inactive-color "hsla(229, 84%, 45%, 0.3)"
 	}
 }
 
@@ -258,8 +258,8 @@ window-rule {
         // blur-offset 4.0
 
         tint {
-            to "hsla(120, 50%, 58%, 0.9)"
-            from "hsla(24, 70%, 58%, 0.9)"
+            to "hsla(293, 50%, 58%, 0.9)"
+            from "hsla(229, 64%, 62%, 0.9)"
             angle 80
             mode "linear" // linear | radial
             // opacity 0.4
@@ -355,6 +355,38 @@ window-rule {
     }
 }
 
+// [新增] 输入法悬浮候选框（fcitx5 等 Wayland zwp_input_method_v2 弹窗）全局液态玻璃配置
+input-method-popup {
+    // 开关：on 开启 / off 一键关闭（热重载生效）
+    on
+
+    // 独立于父窗口的透明度（当前 fcitx5 noctalia 主题 panel.png 为完全不透明，设 0.7~0.8 可透出玻璃；
+    // 若后续把主题 panel.png 本身改为半透明，可将此处改回 1.0 以保持候选文字完全锐利）
+    opacity 0.75
+
+    // 候选框圆角半径（与 fcitx5 主题圆角对齐，用于液态玻璃 SDF 倒角与高光边）
+    geometry-corner-radius 12
+
+    background-effect {
+        // false=实时折射下方窗口内容；true=折射壁纸（更省 GPU）
+        xray false
+        blur true
+        noise 0.0
+        saturation 1.8
+		
+        liquid-glass {
+            bevel-profile "prism"
+            bevel-px 10
+            ior 2.65
+            thickness 10
+            refraction-scale 4.0
+            dispersion 2.5
+            // true=将外沿玻璃高光边绘在候选框之上，避免深色底盖暗亮边
+            rim-over-window true
+        }
+    }
+}
+
 
 window-picker {
     // Maximum portion of the active output used by the centered window grid.
@@ -378,9 +410,9 @@ window-picker {
         letters "ASDFXCREWQ"
         font "Comic Code"
         size 15
-        text-color "#df8549"
-        background-color "hsla(24, 90%, 10%, 0.3)"
-        border-color "#df8549"
+        text-color "#6077dc"
+        background-color "hsla(229, 84%, 10%, 0.3)"
+        border-color "#6077dc"
         padding-x 14
         padding-y 7
         gap 12
@@ -439,9 +471,9 @@ window-picker {
             title-size 13.5
             app-id-size 16
             workspace-size 10
-            title-color "#df8549"
-            app-id-color "#5ec95e"
-            workspace-color "#5ec95ed0"
+            title-color "#6077dc"
+            app-id-color "#bd5ec9"
+            workspace-color "#bd5ec9d0"
             padding-x 5
             padding-y 10
             height 58
@@ -463,8 +495,8 @@ window-picker {
     }
 
     selection {
-        focused-color "#5ec95e"
-        hover-color "#5ec95e"
+        focused-color "#bd5ec9"
+        hover-color "#bd5ec9"
         glow true         // false 关闭光晕
         // [新增] 静止时是否持续呼吸脉冲（false = 动效收敛后 0 FPS 零功耗静默；true = 持续呼吸）
         glow-pulse true
@@ -472,5 +504,5 @@ window-picker {
 }
 
 overview {
-	backdrop-color "hsla(24, 90%, 10%, 0.3)"
+	backdrop-color "hsla(229, 84%, 10%, 0.3)"
 }
