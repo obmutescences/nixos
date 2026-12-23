@@ -1,0 +1,124 @@
+{
+  "$schema": "https://github.com/fastfetch-cli/fastfetch/raw/master/doc/json_schema.json",
+  "logo": {
+    "type": "small",
+    "color": {
+      "1": "#f63331",
+      "2": "#5ec982",
+      "3": "#c9b05f",
+      "4": "#e7636a",
+      "5": "#ae2726",
+      "6": "#715f5f"
+    },
+    "padding": {
+      "top": 1,
+      "left": 2,
+      "right": 3
+    }
+  },
+  "display": {
+    "separator": "  ",
+    "key": {
+      "type": "both-1",
+      "paddingLeft": 1,
+      "width": 0,
+      "language": "en"
+    },
+    "color": {
+      "keys": "#f63331",
+      "title": "#5ec982",
+      "percent": {
+        "color": {
+          "green": "#c9b05f",
+          "yellow": "#ae2726",
+          "red": "#e76a6a"
+        }
+      }
+    }
+  },
+  "modules": [
+    "break",
+    {
+      "type": "title"
+    },
+    "break",
+    {
+      "type": "os",
+      "key": "os       "
+    },
+    {
+      "type": "host",
+      "key": "host     "
+    },
+    {
+      "type": "kernel",
+      "key": "kernel   "
+    },
+    {
+      "type": "uptime",
+      "key": "uptime   "
+    },
+    {
+      "type": "packages",
+      "key": "packages "
+    },
+    {
+      "type": "shell",
+      "key": "shell    "
+    },
+    {
+      "type": "terminal",
+      "key": "terminal "
+    },
+    {
+      "type": "wm",
+      "key": "wm       "
+    },
+    {
+      "type": "theme",
+      "key": "theme    "
+    },
+    {
+      "type": "icons",
+      "key": "icons    "
+    },
+    {
+      "type": "display",
+      "key": "display  "
+    },
+    {
+      "type": "cpu",
+      "key": "cpu      "
+    },
+    {
+      "type": "gpu",
+      "key": "gpu      "
+    },
+    {
+      "type": "memory",
+      "key": "memory   "
+    },
+    {
+      "type": "swap",
+      "key": "swap     "
+    },
+    {
+      "type": "disk",
+      "key": "disk     "
+    },
+    {
+      "type": "localip",
+      "key": "local ip "
+    },
+    {
+      "type": "datetime",
+      "key": "time     "
+    },
+    "break",
+    {
+      "type": "colors",
+      "key": "colors   ",
+      "symbol": "circle"
+    }
+  ]
+}

@@ -12,7 +12,7 @@ value of its own `color12` (bright primary) so terminal text follows the
 accent instead of the palette's on-surface ink.
 
 Run manually:
-    pleamar_reload_all.py              # Kitty, omp, fcitx5, Look, niri (colours + animation), templates
+    pleamar_reload_all.py              # Kitty, omp, pi, fcitx5, Look, niri (colours + animation), templates
     pleamar_reload_all.py --kitty      # one target only
     pleamar_reload_all.py --anim       # rotate the niri window animation only
     pleamar_reload_all.py --templates  # btop, fastfetch, Telegram, GTK, KDE, Qt
@@ -40,6 +40,7 @@ from pathlib import Path
 PALETTE = Path.home() / ".config/pleamar-shell/palette.json"
 THEME = Path.home() / ".config/kitty/theme.conf"
 OMP_THEME = Path.home() / ".omp/agent/themes/noctalia.json"
+PI_THEME = Path.home() / ".pi/agent/themes/noctalia.json"
 LOOK_CONFIG = Path.home() / ".look/config"
 FCITX_THEME_DIR = Path.home() / ".local/share/fcitx5/themes/noctalia"
 NIRI_MIX = Path.home() / ".config/niri/mix.kdl"
@@ -305,8 +306,8 @@ def render(colors: dict[str, str], palette_path: Path) -> str:
     return "\n".join(lines)
 
 
-def build_omp_vars(palette: dict, colors: dict[str, str]) -> dict[str, str]:
-    """Map Pleamar colours onto the vars used by the omp noctalia theme."""
+def build_agent_vars(palette: dict, colors: dict[str, str]) -> dict[str, str]:
+    """Map Pleamar colours onto the vars used by the omp/pi noctalia themes."""
     background = colors["background"]
     foreground = colors["foreground"]
     primary = colors["color4"]
@@ -342,20 +343,22 @@ def build_omp_vars(palette: dict, colors: dict[str, str]) -> dict[str, str]:
     }
 
 
-def sync_omp(palette: dict, colors: dict[str, str], omp_theme: Path) -> bool:
-    if not omp_theme.exists():
-        log(f"{omp_theme} not found; skipping omp theme")
+def sync_json_theme(
+    palette: dict, colors: dict[str, str], theme_path: Path, label: str
+) -> bool:
+    if not theme_path.exists():
+        log(f"{theme_path} not found; skipping {label} theme")
         return False
     try:
-        data = json.loads(omp_theme.read_text(encoding="utf-8"))
+        data = json.loads(theme_path.read_text(encoding="utf-8"))
         if not isinstance(data, dict) or not isinstance(data.get("vars"), dict):
-            raise TypeError("omp theme has no vars object")
+            raise TypeError(f"{label} theme has no vars object")
     except (OSError, ValueError, json.JSONDecodeError) as exc:
-        log(f"cannot update {omp_theme}: {exc}")
+        log(f"cannot update {theme_path}: {exc}")
         return False
 
     existing = data["vars"]
-    new_vars = build_omp_vars(palette, colors)
+    new_vars = build_agent_vars(palette, colors)
     updated = 0
     for key, value in new_vars.items():
         if existing.get(key) != value:
@@ -364,14 +367,14 @@ def sync_omp(palette: dict, colors: dict[str, str], omp_theme: Path) -> bool:
 
     content = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
     try:
-        old = omp_theme.read_text(encoding="utf-8")
+        old = theme_path.read_text(encoding="utf-8")
     except OSError:
         old = ""
-    # Always write in place, not via rename: omp watches the active theme
-    # file and stops repainting when an editor replaces its inode.  A no-op
+    # Always write in place, not via rename: omp/pi watch the active theme
+    # file and stop repainting when an editor replaces its inode.  A no-op
     # write also re-attaches the watcher after an earlier atomic replacement.
-    omp_theme.write_text(content, encoding="utf-8")
-    log(f"{omp_theme} refreshed ({updated if content != old else 0} vars changed)")
+    theme_path.write_text(content, encoding="utf-8")
+    log(f"{theme_path} refreshed ({updated if content != old else 0} vars changed)")
     return True
 
 
@@ -1494,6 +1497,9 @@ def main(argv: list[str] | None = None) -> int:
         "--omp", action="store_true", help="refresh the omp noctalia theme"
     )
     parser.add_argument(
+        "--pi", action="store_true", help="refresh the pi noctalia theme"
+    )
+    parser.add_argument(
         "--fcitx5", action="store_true", help="refresh the fcitx5 theme"
     )
     parser.add_argument("--look", action="store_true", help="refresh the Look launcher")
@@ -1525,6 +1531,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--palette", type=Path, default=PALETTE)
     parser.add_argument("--theme", type=Path, default=THEME)
     parser.add_argument("--omp-theme", type=Path, default=OMP_THEME)
+    parser.add_argument("--pi-theme", type=Path, default=PI_THEME)
     parser.add_argument(
         "--print",
         dest="print_only",
@@ -1560,6 +1567,7 @@ def main(argv: list[str] | None = None) -> int:
         (
             args.kitty,
             args.omp,
+            args.pi,
             args.fcitx5,
             args.look,
             args.telegram,
@@ -1576,6 +1584,7 @@ def main(argv: list[str] | None = None) -> int:
     all_actions = args.all or not requested
     do_kitty = args.kitty or all_actions
     do_omp = args.omp or all_actions
+    do_pi = args.pi or all_actions
     do_fcitx = args.fcitx5 or all_actions
     do_look = args.look or all_actions
     do_niri = args.niri or all_actions
@@ -1621,7 +1630,9 @@ def main(argv: list[str] | None = None) -> int:
             f"(primary={colors['color4']}, secondary={colors['color5']})"
         )
     if do_omp:
-        sync_omp(palette, colors, args.omp_theme.expanduser())
+        sync_json_theme(palette, colors, args.omp_theme.expanduser(), "omp")
+    if do_pi:
+        sync_json_theme(palette, colors, args.pi_theme.expanduser(), "pi")
     if do_fcitx:
         sync_fcitx(colors, palette_path, reload=not args.no_reload)
     if do_look:

@@ -1,0 +1,52 @@
+{
+  "theme": "noctalia",
+  "lastChangelogVersion": "1.11.0",
+  "defaultProvider": "deepseek",
+  "defaultModel": "deepseek-flash",
+  "defaultThinkingLevel": "high",
+  "treeFilterMode": "default",
+  "hideThinkingBlock": true,
+  "tuiMode": "regular",
+  "packages": [
+    "npm:pi-subagents",
+    "npm:pi-web-access",
+    "npm:pi-mcp-adapter",
+    "npm:pi-open-tui",
+    "npm:billion-context",
+    "https://github.com/ayghri/i-have-adhd",
+    "npm:pi-lens",
+    "npm:@plannotator/pi-extension",
+    "npm:@ff-labs/pi-fff",
+    "npm:pi-rtk-optimizer",
+    "git:github.com/DietrichGebert/ponytail",
+    "npm:@juicesharp/rpiv-todo",
+    "npm:pi-background-tasks",
+    "npm:@heyhuynhgiabuu/pi-pretty",
+    "npm:pi-ask-user",
+    "https://github.com/ethantang1024/pi-notify.git"
+  ],
+  "extensionChangelogVersions": {
+    "{\"source\":\"npm:pi-subagents\",\"scope\":\"user\"}": "0.91.0",
+    "{\"source\":\"npm:pi-web-access\",\"scope\":\"user\"}": "0.49.0",
+    "{\"source\":\"npm:pi-mcp-adapter\",\"scope\":\"user\"}": "7.0.1",
+    "{\"source\":\"npm:pi-open-tui\",\"scope\":\"user\"}": "0.5.1",
+    "{\"source\":\"npm:pi-lens\",\"scope\":\"user\"}": "4.7.0",
+    "{\"source\":\"npm:pi-rtk-optimizer\",\"scope\":\"user\"}": "0.9.0",
+    "{\"source\":\"npm:@heyhuynhgiabuu/pi-pretty\",\"scope\":\"user\"}": "0.10.5",
+    "{\"source\":\"https://github.com/ethantang1024/pi-notify.git\",\"scope\":\"user\"}": "1.0.1"
+  },
+  "extensions": [
+    "-builtin:mcp"
+  ],
+  "notify": {
+    "focusAware": true,
+    "onComplete": true,
+    "onError": true,
+    "onQuestion": true,
+    "sound": false,
+    "volume": 0.4,
+    "minWorkMs": 0,
+    "minAwayMs": 200,
+    "alwaysNotifyOnError": true
+  }
+}
